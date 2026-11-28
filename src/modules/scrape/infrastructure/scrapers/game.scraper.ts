@@ -162,16 +162,17 @@ export class GameScraper {
     return data.rows;
   }
 
-  /**
-   * KBO 일정 페이지가 브라우저에서 로드될 때 자동으로 요청하는 값(현재 KST 기준 월)을
-   * 그대로 재현한다. 서버 프로세스의 로컬 타임존과 무관하게 KST 기준으로 계산한다.
-   */
+  /** 오늘 날짜(KST, `YYYY-MM-DD`). 서버 프로세스의 로컬 타임존과 무관하다. */
   private resolveTodayKst(): string {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(
       new Date(),
     );
   }
 
+  /**
+   * KBO 일정 페이지가 브라우저에서 로드될 때 자동으로 요청하는 값(현재 KST 기준 월)을
+   * 그대로 재현한다. 서버 프로세스의 로컬 타임존과 무관하게 KST 기준으로 계산한다.
+   */
   private resolveCurrentKstMonth(): string {
     return new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Seoul',
@@ -411,8 +412,9 @@ export class GameScraper {
 
 /**
  * 시리즈가 일찍 끝나 열리지 않은 포스트시즌 경기(예: 5차전에서 끝난 한국시리즈의 6·7차전).
- * KBO 일정에는 점수 없는 예정 경기로 남지만 네이버 일정에서는 빠진다. 그래서 날짜가 지났는데도
- * 예정 상태이고 네이버에 없는 포스트시즌 경기를 취소로 본다. 정규시즌 미편성 경기는 비고 칸으로
+ * 네이버 일정에서는 바로 빠지지만 KBO 일정에는 목록에서 빠지기 전까지 점수 없는 예정 경기로
+ * 남는다. 그 사이에는 날짜가 지났는데도 예정 상태이고 네이버에 없는 포스트시즌 경기를 취소로
+ * 본다. KBO가 목록에서 뺀 뒤는 `ScrapeService`가 처리한다. 정규시즌 미편성 경기는 비고 칸으로
  * 연기 판정을 하므로 여기서 건드리지 않는다.
  */
 export function isUnplayedPostseasonGame(
