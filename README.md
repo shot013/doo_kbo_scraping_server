@@ -244,6 +244,8 @@ npm run test           # 전체 테스트
 
 응답 형식은 컨트롤러 참고 (별도 global prefix 없음). 목록 API는 페이지네이션 공통 응답 `{ data, total, page, limit, totalPages }`을 사용하며, `page`/`limit` 기본값은 각각 `1`/`20` (`limit` 최대 `100`), `sortOrder` 기본값은 `ASC`.
 
+쿼리 값의 형식이 틀리면 400을 반환합니다: enum 쿼리(`/games`의 `status`·`series`, `/game-stats`의 `statType`, `/scrape-source-health`의 `status`)는 목록 밖의 값(대소문자 구분, 응답에 허용 값 표시), `seasonYear`와 페이징이 없는 목록의 `limit`(`/records/*`, `/season-stats/*`, `/scrape-source-health`)은 양의 정수가 아닌 값, 날짜 쿼리(`/games`의 `gameDate`, `/game-results/recent`의 `date`)는 실제로 없는 날짜나 `YYYY-MM-DD`가 아닌 값. 페이징 목록의 `page`/`limit`은 지금처럼 잘못된 값이면 기본값을 씁니다.
+
 ### Games (`src/modules/game`)
 
 | Method | Path | Query/Body | 설명 |

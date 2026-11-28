@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Query, UseInterceptors } from '@nestjs/common';
 import { CacheInterceptor } from '@nestjs/cache-manager';
+import { parsePositiveIntQuery } from '../../../common/http/query-params';
 import {
   TeamDetailResponse,
   TeamsService,
@@ -34,5 +35,8 @@ export class TeamsController {
 }
 
 function resolveSeasonYear(seasonYearRaw?: string): number {
-  return seasonYearRaw ? Number(seasonYearRaw) : new Date().getFullYear();
+  return (
+    parsePositiveIntQuery('seasonYear', seasonYearRaw) ??
+    new Date().getFullYear()
+  );
 }

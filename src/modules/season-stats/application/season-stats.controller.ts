@@ -1,4 +1,5 @@
 import { Controller, Get, Query } from '@nestjs/common';
+import { parsePositiveIntQuery } from '../../../common/http/query-params';
 import { SeasonBattingStat } from '../domain/entities/season-batting-stat.entity';
 import { SeasonPitchingStat } from '../domain/entities/season-pitching-stat.entity';
 import { SeasonStatQueryDto } from './dto/season-stat-query.dto';
@@ -38,9 +39,12 @@ export class SeasonStatsController {
 }
 
 function resolveSeasonYear(query: SeasonStatQueryDto): number {
-  return query.seasonYear ? Number(query.seasonYear) : new Date().getFullYear();
+  return (
+    parsePositiveIntQuery('seasonYear', query.seasonYear) ??
+    new Date().getFullYear()
+  );
 }
 
 function resolveLimit(query: SeasonStatQueryDto): number | undefined {
-  return query.limit ? Number(query.limit) : undefined;
+  return parsePositiveIntQuery('limit', query.limit);
 }

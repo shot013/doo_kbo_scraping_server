@@ -1,5 +1,12 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { ScrapeSourceHealth } from '../domain/entities/scrape-source-health.entity';
+import {
+  parseEnumQuery,
+  parsePositiveIntQuery,
+} from '../../../common/http/query-params';
+import {
+  ScrapeSourceHealth,
+  ScrapeStatus,
+} from '../domain/entities/scrape-source-health.entity';
 import { ScrapeSourceHealthQueryDto } from './dto/scrape-source-health-query.dto';
 import { ScrapeSourceHealthService } from './scrape-source-health.service';
 
@@ -13,8 +20,8 @@ export class ScrapeSourceHealthController {
   ): Promise<ScrapeSourceHealth[]> {
     return this.service.findAll({
       sourceName: query.sourceName,
-      status: query.status,
-      limit: query.limit ? Number(query.limit) : undefined,
+      status: parseEnumQuery('status', query.status, ScrapeStatus),
+      limit: parsePositiveIntQuery('limit', query.limit),
     });
   }
 }
