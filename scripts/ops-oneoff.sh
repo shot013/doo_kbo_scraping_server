@@ -4,20 +4,22 @@ main() {
 cd ~/doo_kbo_scraping_server || exit 1
 C=(docker compose -f docker-compose.prod.yml)
 
-echo '##### KS games in DB'
-"${C[@]}" exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT id, game_date, status FROM games WHERE series = '"'"'KOREAN_SERIES'"'"' AND season_year = 2026 ORDER BY game_date;"'
+echo '##### deployed commit'
+git log --oneline -1
 
-echo '##### KBO schedule rows 11.08-11.12 / KS 6,7'
-timeout 300 "${C[@]}" exec -T app node - <<'JS'
-const { GameScraper } = require('./dist/modules/scrape/infrastructure/scrapers/game.scraper');
-new GameScraper({}).fetchScheduleRows(2026, '11', '3,4,5,7').then((r) => {
-  console.log('rows', r.length);
-  for (const { row } of r) {
-    const t = row.map((c) => c.Text).join(' | ');
-    if (/11\.(08|09|10|11|12)/.test(t) || /KS [67]/.test(t)) console.log(t.slice(0, 300));
-  }
-}).catch((e) => { console.error('ERR', (e && e.stack) || e); process.exit(1); });
-JS
+echo '##### (1) KS games 6,7 status'
+"${C[@]}" exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT id, game_date, status, updated_at FROM games WHERE series = '"'"'KOREAN_SERIES'"'"' AND season_year = 2026 ORDER BY game_date;"'
+
+echo '##### (2) postseason / games scrape log lines (last 3h, UTC)'
+"${C[@]}" logs --since 3h --no-color app 2>&1 | grep -E 'Marked unplayed postseason game|postseason|GameScrape|games' | tail -40
+echo -n 'Marked unplayed count: '
+"${C[@]}" logs --since 3h --no-color app 2>&1 | grep -c 'Marked unplayed postseason game'
+
+echo '##### (3) invalid status query'
+for q in 'status=CANCELED' 'status=CANCELLED' 'limit=1'; do
+  printf '%s -> ' "$q"; curl -s -o /tmp/ops_body -w '%{http_code}\n' "http://localhost:3651/games?${q}"; head -c 300 /tmp/ops_body; echo
+done
+rm -f /tmp/ops_body
 echo '##### done'
 }
 main </dev/null
