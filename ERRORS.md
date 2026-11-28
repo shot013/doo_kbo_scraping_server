@@ -44,7 +44,6 @@
 
 **재발 방지**: SSH stdin으로 실행하는 스크립트는 같은 구조를 유지한다. 바꾼 뒤에는 stdin을 읽는 가짜 `docker`(`cat >/dev/null`)를 PATH에 두고 `bash -s < script`로 끝까지 실행되는지 확인한다.
 
-
 ### [2026-11-17] 네이버 스포츠 API 요청이 전부 timeout (브라우저에서는 200)
 
 **증상**: `naver-box-score`/`naver-play-by-play`가 `The operation was aborted due to timeout`으로 실패하고, `/scrape/games`의 네이버 보정도 warn만 남기고 건너뛴다. 같은 주소가 브라우저에서는 200이다. curl로 보면 TLS 연결은 바로 끝나는데 응답이 오지 않는다(EC2에서 `Connection reset by peer`로 보인 날도 있었다).
