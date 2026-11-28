@@ -1,5 +1,6 @@
 import { Controller, Get, Query, UseInterceptors } from '@nestjs/common';
 import { CacheInterceptor } from '@nestjs/cache-manager';
+import { parsePositiveIntQuery } from '../../../common/http/query-params';
 import { RecordQueryDto } from './dto/record-query.dto';
 import {
   BatterRecordResponse,
@@ -32,9 +33,12 @@ export class RecordsController {
 }
 
 function resolveSeasonYear(query: RecordQueryDto): number {
-  return query.seasonYear ? Number(query.seasonYear) : new Date().getFullYear();
+  return (
+    parsePositiveIntQuery('seasonYear', query.seasonYear) ??
+    new Date().getFullYear()
+  );
 }
 
 function resolveLimit(query: RecordQueryDto): number | undefined {
-  return query.limit ? Number(query.limit) : undefined;
+  return parsePositiveIntQuery('limit', query.limit);
 }

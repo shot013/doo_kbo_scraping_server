@@ -1,5 +1,5 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
-import { parseEnumQuery } from '../../../common/http/enum-query';
+import { parseEnumQuery } from '../../../common/http/query-params';
 import { PaginatedResult } from '../../../common/pagination/pagination';
 import { GameStat, PlayerStatType } from '../domain/entities/game-stat.entity';
 import { GameStatSortField } from '../domain/repositories/game-stat.repository';

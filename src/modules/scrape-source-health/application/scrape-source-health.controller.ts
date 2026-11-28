@@ -1,5 +1,8 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { parseEnumQuery } from '../../../common/http/enum-query';
+import {
+  parseEnumQuery,
+  parsePositiveIntQuery,
+} from '../../../common/http/query-params';
 import {
   ScrapeSourceHealth,
   ScrapeStatus,
@@ -18,7 +21,7 @@ export class ScrapeSourceHealthController {
     return this.service.findAll({
       sourceName: query.sourceName,
       status: parseEnumQuery('status', query.status, ScrapeStatus),
-      limit: query.limit ? Number(query.limit) : undefined,
+      limit: parsePositiveIntQuery('limit', query.limit),
     });
   }
 }

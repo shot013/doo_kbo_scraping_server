@@ -1,5 +1,9 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
-import { parseEnumQuery } from '../../../common/http/enum-query';
+import {
+  parseDateQuery,
+  parseEnumQuery,
+  parsePositiveIntQuery,
+} from '../../../common/http/query-params';
 import { PaginatedResult } from '../../../common/pagination/pagination';
 import { GamePreview } from '../../game-preview/domain/entities/game-preview.entity';
 import { Game, GameSeries, GameStatus } from '../domain/entities/game.entity';
@@ -68,8 +72,8 @@ export class GameController {
     @Query() query: GameQueryDto,
   ): Promise<PaginatedResult<GameResponse>> {
     const result = await this.gameService.findAllWithPreview({
-      seasonYear: query.seasonYear ? Number(query.seasonYear) : undefined,
-      gameDate: query.gameDate,
+      seasonYear: parsePositiveIntQuery('seasonYear', query.seasonYear),
+      gameDate: parseDateQuery('gameDate', query.gameDate),
       status: parseEnumQuery('status', query.status, GameStatus),
       series: parseEnumQuery('series', query.series, GameSeries),
       teamCode: query.teamCode,
