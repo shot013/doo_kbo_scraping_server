@@ -24,6 +24,16 @@
 
 ---
 
+### [2026-11-28] SSH로 흘려보낸 배포 스크립트가 DB 백업 직후 성공(exit 0)으로 끝남
+
+**증상**: `ssh ... 'bash -s' < scripts/deploy.sh`로 실행하면 "DB 백업"까지만 출력되고 빌드·마이그레이션·재기동 없이 종료 코드 0으로 끝난다. 워크플로는 성공으로 보인다. `scripts/server-status.sh`도 DB 조회 섹션 뒤의 로그·메모리 출력이 없었다. 서버에서 파일로 직접 실행하면 정상이다.
+
+**원인**: `bash -s`는 stdin에서 스크립트를 한 줄씩 읽으며 실행한다. 그 사이 stdin을 읽는 명령(`docker compose exec -T`, `docker compose run`)이 남은 스크립트를 입력으로 삼켜, bash가 다음 줄을 읽을 때 EOF를 만나 마지막 명령의 종료 코드(0)로 끝난다.
+
+**해결**: 스크립트 전체를 `main() { ... }`로 감싸고 마지막 줄에서 `main "$@" </dev/null`로 실행한다. bash가 함수 정의를 끝까지 읽은 뒤에 실행하고, 안의 docker 명령은 stdin으로 `/dev/null`을 받는다.
+
+**재발 방지**: SSH stdin으로 실행하는 스크립트는 같은 구조를 유지한다. 바꾼 뒤에는 stdin을 읽는 가짜 `docker`(`cat >/dev/null`)를 PATH에 두고 `bash -s < script`로 끝까지 실행되는지 확인한다.
+
 ### [2026-11-17] 네이버 스포츠 API 요청이 전부 timeout (브라우저에서는 200)
 
 **증상**: `naver-box-score`/`naver-play-by-play`가 `The operation was aborted due to timeout`으로 실패하고, `/scrape/games`의 네이버 보정도 warn만 남기고 건너뛴다. 같은 주소가 브라우저에서는 200이다. curl로 보면 TLS 연결은 바로 끝나는데 응답이 오지 않는다(EC2에서 `Connection reset by peer`로 보인 날도 있었다).
