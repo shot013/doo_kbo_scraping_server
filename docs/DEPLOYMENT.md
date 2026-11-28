@@ -171,7 +171,7 @@ Actions 탭의 **Server Status → Run workflow**로 PC 없이 서버 상태를 
 | `EC2_HOST` | O | 서버 주소 (Elastic IP) |
 | `EC2_SSH_KEY` | O | 접속용 `.pem` 파일 내용 전체 (`-----BEGIN ...`부터 `-----END ...`까지) |
 | `EC2_USER` | | SSH 사용자. 없으면 `ubuntu` |
-| `EC2_KNOWN_HOSTS` | | 서버 호스트 키 줄 (`<EC2_HOST> ssh-ed25519 AAAA...`). 명령어가 아니라 그 출력을 넣습니다. 없으면 배포 때마다 keyscan으로 받습니다(중간자 공격에 취약하므로 등록 권장). 얻는 법은 아래 "문제 해결" 참고 |
+| `EC2_KNOWN_HOSTS` | | 서버 호스트 키 줄 (`<EC2_HOST> ssh-ed25519 AAAA...`). 명령어가 아니라 그 출력을 넣습니다. 없으면 배포 때마다 keyscan으로 받습니다(중간자 공격에 취약하므로 등록 권장). 얻는 법은 [`DEPLOY_RUNBOOK.md`](./DEPLOY_RUNBOOK.md) 9.3 참고 |
 
 보안 그룹이 22번 포트를 특정 IP로만 열어 두었다면 GitHub Actions 러너(매번 IP가 바뀜)가 접속할 수 없습니다. 아래 시크릿을 추가하면 배포하는 동안만 러너 IP를 보안 그룹에 추가했다가 끝나면 지웁니다. 22번을 전체에 열어 두는 것보다 안전합니다.
 
@@ -196,17 +196,6 @@ Actions 탭의 **Server Status → Run workflow**로 PC 없이 서버 상태를 
 }
 ```
 
-### 문제 해결
+### 운영 절차
 
-| 증상 (Actions 로그) | 원인과 해결 |
-| --- | --- |
-| `ssh: connect to host ... port 22: Connection timed out` | 보안 그룹이 22번을 특정 IP로만 열어 둬서 러너가 못 들어옵니다. `EC2_SECURITY_GROUP_ID`와 AWS 시크릿을 등록합니다. |
-| `UnauthorizedOperation` (Allow SSH 단계) | IAM 사용자 정책이 위 JSON과 다르거나 리소스 ARN의 계정 ID·보안 그룹 ID가 틀렸습니다. |
-| `No ED25519 host key is known` / `Host key verification failed` | `EC2_KNOWN_HOSTS` 값이 잘못됐습니다. 명령어 문자열을 넣었거나 다른 호스트의 줄입니다. |
-| 배포가 성공(초록)으로 끝났는데 DB 백업 뒤 단계 로그가 없음 | stdin으로 흘려보낸 스크립트를 `docker compose exec/run`이 삼킨 것입니다. 서버에서 실행하는 새 스크립트도 `deploy.sh`처럼 전체를 `main() { ... }`으로 감싸고 `main "$@" </dev/null`로 실행합니다 (`ERRORS.md` 2026-11-28). |
-
-`EC2_KNOWN_HOSTS` 값 얻기: Linux/macOS는 `ssh-keyscan -t ed25519 <EC2_HOST>` 출력을 그대로 씁니다. Windows의 기본 OpenSSH는 `ssh-keyscan`이 `choose_kex: unsupported KEX method sntrup761x25519-sha512@openssh.com`으로 실패할 수 있으니, `ssh -i <pem> ubuntu@<EC2_HOST>`로 한 번 접속해 호스트 키를 수락한 뒤 PowerShell에서 아래 명령의 출력 줄을 복사합니다.
-
-```powershell
-Select-String -SimpleMatch '<EC2_HOST>' $HOME\.ssh\known_hosts | ForEach-Object Line
-```
+배포·검증·롤백·읽기 전용 조회·문제 해결을 단계별로 따라 하는 절차는 [`DEPLOY_RUNBOOK.md`](./DEPLOY_RUNBOOK.md)에 있습니다.
