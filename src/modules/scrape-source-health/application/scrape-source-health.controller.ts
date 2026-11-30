@@ -1,4 +1,5 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { AdminAuthGuard } from '../../admin-auth/application/admin-auth.guard';
 import {
   parseEnumQuery,
   parsePositiveIntQuery,
@@ -11,6 +12,7 @@ import { ScrapeSourceHealthQueryDto } from './dto/scrape-source-health-query.dto
 import { ScrapeSourceHealthService } from './scrape-source-health.service';
 
 @Controller('scrape-source-health')
+@UseGuards(AdminAuthGuard)
 export class ScrapeSourceHealthController {
   constructor(private readonly service: ScrapeSourceHealthService) {}
 

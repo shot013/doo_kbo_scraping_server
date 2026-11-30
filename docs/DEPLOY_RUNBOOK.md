@@ -9,6 +9,8 @@
 - 사람의 승인이 필요한 작업: `main` 병합(= 배포), 강제 배포, 마이그레이션 되돌리기, DB 복구, 백필/스크래핑 POST 등 운영 데이터를 바꾸는 모든 작업.
 - 승인 없이 해도 되는 작업: 상태 조회, 로그 확인, DB `SELECT`, `GET` 요청 같은 읽기 전용 조회.
 - 서버 로그 시각은 UTC입니다 (KST = UTC+9).
+- 운영 API(`POST /scrape/*`, `GET /action-logs`, `GET /scrape-source-health`)와 `/admin/*`는 잠겨 있습니다. 서버 안에서 호출할 때는 `.env`의 `ADMIN_API_KEY`를 `X-Admin-Key` 헤더로 보냅니다 (7.3). 앱이 쓰는 조회 API와 `POST /action-logs`는 잠그지 않았습니다.
+- 주소: 앱 구버전은 `http://15.164.113.221:3651`(직접), 관리자 웹과 새 버전 앱은 CloudFront 주소(9.5)를 씁니다. 두 길 모두 계속 열어 둡니다.
 - 스케줄: 경기·시즌 기록 수집은 매시 정각 17:00–01:00 KST, 로스터 수집은 매일 18:00 KST.
 
 아래 `gh api` 명령의 `REPO`는 `shot013/doo_kbo_scraping_server`입니다.
@@ -139,6 +141,22 @@ Server Status에 없는 조회(특정 행 `SELECT`, 로그 grep, 특정 API 응�
    gh api repos/REPO/actions/jobs/<job_id>/logs
    ```
 
+### 7.3 운영 API 호출 (백필·수동 스크랩은 승인 필요)
+
+운영 API는 서버 안(`localhost:3651`)에서 운영 키로 호출합니다. 몇 시간 걸리는 백필은 CloudFront(응답 대기 30초)를 거치지 않습니다. 키 값은 명령 안에서 `.env`로부터 읽고 출력하지 않습니다.
+
+```
+cd ~/doo_kbo_scraping_server
+KEY=$(grep '^ADMIN_API_KEY=' .env | cut -d= -f2- | tr -d "'")
+# 읽기 (승인 불필요)
+curl -s -H "X-Admin-Key: $KEY" 'http://localhost:3651/scrape-source-health?limit=20'
+# 백필 (승인 필요) — 배포 사전 점검과 Server Status가 `curl .*backfill` 프로세스로 진행 여부를 본다
+nohup curl -s -X POST -H "X-Admin-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{"seasonYear":2026}' http://localhost:3651/scrape/play-by-play/backfill >~/backfill_pbp.json 2>&1 &
+```
+
+7.2의 임시 조회 스크립트에서도 같은 방식으로 `GET`만 호출합니다. 키가 없거나 틀리면 401, `ADMIN_API_KEY`가 설정되지 않았으면 모든 운영 API가 401입니다(9.4).
+
 ## 8. 문제 해결
 
 | 증상 | 원인 | 대처 |
@@ -154,6 +172,10 @@ Server Status에 없는 조회(특정 행 `SELECT`, 로그 grep, 특정 API 응�
 | `백업 파일이 비정상적으로 작습니다` | postgres 컨테이너가 내려갔거나 덤프 실패 | Server Status로 `postgres` 상태 확인 |
 | `헬스체크 실패` | app 기동 실패 (env, 마이그레이션, 메모리) | 로그 끝의 app 로그 확인, 필요하면 롤백 (6장) |
 | 외부 체크만 200이 아님 | 보안 그룹 3651 인바운드 | 보안 그룹 규칙 확인 |
+| 운영 API·`/admin/*`가 401 | `X-Admin-Key`/토큰 없음, 또는 `.env`에 관리자 값 없음 | 7.3 명령으로 호출, 값이 없으면 Admin Setup 실행 (9.4) |
+| `POST /admin/auth/login`이 503 | `ADMIN_USERNAME`·`ADMIN_PASSWORD_HASH`·`ADMIN_JWT_SECRET` 중 없음 | Admin Setup 실행 (9.4) |
+| 로그인이 429 | 같은 IP에서 10분 안에 5번 실패 | 10분 기다림 (app 재기동 시 초기화) |
+| CloudFront 주소만 502/504 | app 재기동 중이거나 원본 설정(DNS, 3651, HTTP) 오류 | 직접 주소 헬스체크로 app 상태부터 확인, 9.5 설정 확인 |
 
 ## 9. 최초 셋업 / 시크릿 재등록
 
@@ -188,3 +210,37 @@ Server Status에 없는 조회(특정 행 `SELECT`, 로그 grep, 특정 API 응�
   ```
 
 확인 기준: Server Status가 SSH 단계를 통과합니다.
+
+### 9.4 관리자 계정 (Admin Setup)
+
+1. 저장소 시크릿에 `ADMIN_USERNAME`, `ADMIN_PASSWORD`를 등록합니다. CloudFront를 만들었다면 `CLOUDFRONT_ORIGIN_SECRET`(9.5에서 원본 헤더에 넣은 값과 같은 값)도 등록합니다.
+2. 백필이 돌고 있지 않을 때 Actions → **Admin Setup** → Run workflow. app이 잠깐 재기동됩니다.
+   ```
+   gh api -X POST repos/REPO/actions/workflows/admin-setup.yaml/dispatches -f ref=main
+   ```
+3. 워크플로가 하는 일: 러너에서 비밀번호를 scrypt 해시로 바꿔 서버 `.env`에 `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `CLOUDFRONT_ORIGIN_SECRET`을 쓰고, `ADMIN_JWT_SECRET`과 `ADMIN_API_KEY`는 없을 때만 새로 만듭니다(있으면 유지). 비밀번호 원문은 서버에 남지 않습니다.
+
+확인 기준: 로그 끝에 `GET /games?limit=1 -> 200`, `POST /admin/auth/login (빈 값) -> 401`.
+
+비밀번호를 바꿀 때는 시크릿만 바꾸고 다시 실행합니다. 발급된 토큰을 모두 무효로 하려면 서버 `.env`의 `ADMIN_JWT_SECRET` 줄을 지우고 다시 실행합니다(승인 필요).
+
+### 9.5 CloudFront (HTTPS 주소)
+
+AWS 콘솔 → CloudFront → 배포 생성. **한 번 만든 배포는 지우거나 새로 만들지 않습니다** (새 버전 앱에 주소가 고정됨).
+
+| 항목 | 값 |
+| --- | --- |
+| 원본 도메인 | EC2 퍼블릭 IPv4 DNS (`ec2-15-164-113-221.ap-northeast-2.compute.amazonaws.com`, 탄력적 IP라 바뀌지 않음) |
+| 프로토콜 | HTTP만, 포트 3651 |
+| 원본 사용자 지정 헤더 | `X-Origin-Verify` = 임의의 긴 문자열 (9.4의 `CLOUDFRONT_ORIGIN_SECRET`과 같은 값) |
+| 뷰어 프로토콜 정책 | HTTPS only |
+| 허용 HTTP 메서드 | GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE |
+| 캐시 정책 | CachingDisabled |
+| 원본 요청 정책 | AllViewer |
+| WAF | 사용 안 함 |
+
+서버는 `X-Origin-Verify` 값이 맞는 요청만 CloudFront 경유로 보고 `CloudFront-Viewer-Address`에서 실제 IP를 읽습니다. 값이 없거나 틀리면 직접 접속으로 셉니다(동작은 같음).
+
+확인 기준: `https://<배포 도메인>/games?limit=1`이 200, 관리자 웹에서 로그인 성공, `/admin/server/endpoints`의 `cloudfrontCount`가 늘어남.
+
+배포 도메인: (생성 후 여기에 적는다)

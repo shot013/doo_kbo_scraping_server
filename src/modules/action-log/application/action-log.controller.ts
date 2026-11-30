@@ -5,7 +5,9 @@ import {
   Get,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { AdminAuthGuard } from '../../admin-auth/application/admin-auth.guard';
 import { PaginatedResult } from '../../../common/pagination/pagination';
 import { ActionLog } from '../domain/entities/action-log.entity';
 import { ActionLogQueryDto } from './dto/action-log-query.dto';
@@ -40,6 +42,7 @@ export class ActionLogController {
   }
 
   @Get()
+  @UseGuards(AdminAuthGuard)
   findAll(
     @Query() query: ActionLogQueryDto,
   ): Promise<PaginatedResult<ActionLog>> {

@@ -244,6 +244,8 @@ npm run test           # 전체 테스트
 
 응답 형식은 컨트롤러 참고 (별도 global prefix 없음). 목록 API는 페이지네이션 공통 응답 `{ data, total, page, limit, totalPages }`을 사용하며, `page`/`limit` 기본값은 각각 `1`/`20` (`limit` 최대 `100`), `sortOrder` 기본값은 `ASC`.
 
+**관리자 인증**: `/admin/*`(로그인 제외), `POST /scrape/*`, `GET /action-logs`, `GET /scrape-source-health`는 `Authorization: Bearer <토큰>`(관리자 로그인) 또는 `X-Admin-Key: <운영 키>`(서버 `.env`의 `ADMIN_API_KEY`, 서버 안 호출용)가 있어야 하고 없으면 401입니다. 앱이 쓰는 조회 API와 `POST /action-logs`는 인증 없이 열려 있습니다. CORS는 `ADMIN_WEB_ORIGINS`(기본 `https://shot013.github.io`, `http://localhost:5173`)만 허용합니다.
+
 쿼리 값의 형식이 틀리면 400을 반환합니다: enum 쿼리(`/games`의 `status`·`series`, `/game-stats`의 `statType`, `/scrape-source-health`의 `status`)는 목록 밖의 값(대소문자 구분, 응답에 허용 값 표시), `seasonYear`와 페이징이 없는 목록의 `limit`(`/records/*`, `/season-stats/*`, `/scrape-source-health`)은 양의 정수가 아닌 값, 날짜 쿼리(`/games`의 `gameDate`, `/game-results/recent`의 `date`)는 실제로 없는 날짜나 `YYYY-MM-DD`가 아닌 값. 페이징 목록의 `page`/`limit`은 지금처럼 잘못된 값이면 기본값을 씁니다.
 
 ### Games (`src/modules/game`)
@@ -338,7 +340,7 @@ npm run test           # 전체 테스트
 - `seasonYear` 미지정 시 현재 연도. `game-stats`를 시즌 단위로 집계해 만듦
 - 각 리더보드 항목에는 `playerId`가 포함됨(`players` 테이블에서 팀코드+이름으로 매칭; 매칭 실패 시 `null`)
 
-### Scrape (`src/modules/scrape`)
+### Scrape (`src/modules/scrape`) — 관리자 인증 필요
 
 | Method | Path | Query/Body | 설명 | 스케줄러 등록 |
 | --- | --- | --- | --- | --- |
@@ -361,7 +363,7 @@ npm run test           # 전체 테스트
 | Method | Path | Query/Body | 설명 |
 | --- | --- | --- | --- |
 | POST | `/action-logs` | body: `logs`(배열, 필수, 각 항목 `route`만 필수 — `userId`(회원 기능 미도입으로 선택), `previousRoute`, `params`, `platform`, `osVersion`, `occurredAt`(미지정 시 서버 수신 시각)) | 앱이 일정 주기로 모아 보낸 라우트 이동 로그를 일괄 저장 |
-| GET | `/action-logs` | `userId`, `route`, `page`, `limit`, `sortOrder`(`ASC`\|`DESC`, 기본 `DESC`) | 액션 로그 목록 조회 (기본적으로 최신순) |
+| GET | `/action-logs` | `userId`, `route`, `page`, `limit`, `sortOrder`(`ASC`\|`DESC`, 기본 `DESC`) | 액션 로그 목록 조회 (기본적으로 최신순). 관리자 인증 필요 |
 
 - `route`는 앱 화면 경로 문자열(예: `/home/my`)
 - 클릭마다 전송하지 않고 클라이언트가 일정 시간 동안 모은 로그를 배열로 묶어 전송하는 것을 전제로 함
@@ -370,7 +372,33 @@ npm run test           # 전체 테스트
 
 | Method | Path | Query/Body | 설명 |
 | --- | --- | --- | --- |
-| GET | `/scrape-source-health` | `sourceName`, `status`(`SUCCESS`\|`FAILURE`), `limit` | 스크래핑 소스별 최근 실행 상태 조회 |
+| GET | `/scrape-source-health` | `sourceName`, `status`(`SUCCESS`\|`FAILURE`), `limit` | 스크래핑 소스별 최근 실행 상태 조회. 관리자 인증 필요 |
+
+### Admin (`src/modules/admin-auth`, `src/modules/admin-metrics`) — 관리자 웹용
+
+| Method | Path | Query/Body | 설명 |
+| --- | --- | --- | --- |
+| POST | `/admin/auth/login` | body: `username`, `password` | `{ accessToken, tokenType: "Bearer", expiresIn }`(초, 기본 43200). 틀리면 401, 같은 IP에서 10분 안에 5번 틀리면 10분간 429, 계정이 설정되지 않았으면 503 |
+| GET | `/admin/auth/me` | - | `{ username }` |
+| GET | `/admin/overview` | `from`, `to` | `{ from, to, server: { requestCount, serverErrorCount, errorRate, avgMs, p95Ms }, scrape: { runCount, failureCount, successRate }, recentErrors: [{ source: "server"\|"scrape", occurredAt, title, message }] }` (최근 오류 10건) |
+| GET | `/admin/server/endpoints` | `from`, `to` | `{ from, to, totals: { requestCount, clientErrorCount, serverErrorCount, errorRate, avgMs, p95Ms, directCount, cloudfrontCount }, items: [{ method, route, requestCount, clientErrorCount, serverErrorCount, errorRate, avgMs, p95Ms, maxMs }] }` (요청 수 내림차순) |
+| GET | `/admin/server/timeseries` | `from`, `to`, `interval`, `method`, `route` | `{ interval, items: [{ time, requestCount, serverErrorCount, avgMs, p95Ms }] }` (`method`·`route` 생략 시 전체) |
+| GET | `/admin/server/status-codes` | `from`, `to`, `interval` | `{ interval, items: [{ time, statusCode, count }] }` |
+| GET | `/admin/server/errors` | `from`, `to`, `page`, `limit` | 5xx 원본 목록 `{ id, occurredAt, method, route, path, statusCode, message, via }` (최신순) |
+| GET | `/admin/scrape/sources` | `from`, `to` | `{ from, to, items: [{ sourceName, runCount, successCount, failureCount, successRate, avgMs, maxMs, itemsScraped, lastRunAt, lastStatus }] }` |
+| GET | `/admin/scrape/timeseries` | `from`, `to`, `interval` | `{ interval, items: [{ time, sourceName, runCount, failureCount, avgMs }] }` |
+| GET | `/admin/scrape/errors` | `from`, `to`, `sourceName`, `page`, `limit` | 스크랩 실패 목록 `{ id, sourceName, scrapedAt, httpStatusCode, errorMessage, targetUrl }` (최신순) |
+
+- `from`/`to`는 ISO 8601. 기본은 최근 24시간, 최대 92일, 형식이 틀리거나 `from >= to`면 400. 응답 시각은 UTC ISO 문자열
+- `interval`은 `hour`\|`day`, 기본은 기간 3일 이하면 `hour` 아니면 `day`. 묶음 경계는 KST
+- 목록은 `{ data, total, page, limit, totalPages }`, `limit` 기본 20·최대 100
+- `errorRate`는 5xx / 전체, `successRate`는 성공 / 실행. 데이터가 없으면 `null`. `p95Ms`는 응답 시간 구간 히스토그램(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000ms 상한)으로 구한 근삿값
+- `route`는 `/games/:id` 같은 라우트 패턴이고 매칭되지 않은 요청은 `(unmatched)`. `via`는 `direct`\|`cloudfront`(CloudFront 원본 헤더 `X-Origin-Verify`가 `CLOUDFRONT_ORIGIN_SECRET`과 같을 때만)
+
+### Server Metrics (`src/modules/server-metrics`, 엔드포인트 없음)
+
+- 모든 요청(OPTIONS 제외)을 미들웨어가 메서드·라우트 패턴·상태 코드·접속 경로별로 메모리에서 5분 구간에 합산하고 1분마다 `request_metrics`에 upsert. 5xx는 경로와 예외 메시지를 `server_error_logs`에 따로 저장(1분에 최대 500건). 앱 종료 시 남은 값을 씀
+- 매일 04:30 KST: 90일 지난 5분 집계를 하루(KST) 단위로 합치고, 30일 지난 5xx 원본을 지움
 
 ### Example (`src/modules/example`, 템플릿 전용)
 

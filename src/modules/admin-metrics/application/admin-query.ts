@@ -1,0 +1,70 @@
+import { BadRequestException } from '@nestjs/common';
+
+export type AdminInterval = 'hour' | 'day';
+
+export interface AdminRange {
+  from: Date;
+  to: Date;
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+export const MAX_RANGE_DAYS = 92;
+export const ADMIN_MAX_LIMIT = 100;
+
+function parseInstant(name: string, value: string | undefined): Date | null {
+  if (value === undefined || value === '') return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new BadRequestException(`${name} must be an ISO 8601 date-time`);
+  }
+  return date;
+}
+
+/** 기본은 지금부터 24시간 전까지. 최대 92일. */
+export function parseAdminRange(
+  from: string | undefined,
+  to: string | undefined,
+  now: Date = new Date(),
+): AdminRange {
+  const end = parseInstant('to', to) ?? now;
+  const start = parseInstant('from', from) ?? new Date(end.getTime() - DAY_MS);
+  if (start.getTime() >= end.getTime()) {
+    throw new BadRequestException('from must be earlier than to');
+  }
+  if (end.getTime() - start.getTime() > MAX_RANGE_DAYS * DAY_MS) {
+    throw new BadRequestException(
+      `range must not exceed ${MAX_RANGE_DAYS} days`,
+    );
+  }
+  return { from: start, to: end };
+}
+
+/** 지정하지 않으면 3일 이하는 hour, 그보다 길면 day. */
+export function parseAdminInterval(
+  value: string | undefined,
+  range: AdminRange,
+): AdminInterval {
+  if (value === undefined || value === '') {
+    return range.to.getTime() - range.from.getTime() <= 3 * DAY_MS
+      ? 'hour'
+      : 'day';
+  }
+  if (value === 'hour' || value === 'day') return value;
+  throw new BadRequestException('interval must be one of: hour, day');
+}
+
+export function parseAdminPage(
+  page: string | undefined,
+  limit: string | undefined,
+): { page: number; limit: number } {
+  const parse = (name: string, value: string | undefined, fallback: number) => {
+    if (value === undefined || value === '') return fallback;
+    if (/^\d+$/.test(value) && Number(value) > 0) return Number(value);
+    throw new BadRequestException(`${name} must be a positive integer`);
+  };
+  return {
+    page: parse('page', page, 1),
+    limit: Math.min(parse('limit', limit, 20), ADMIN_MAX_LIMIT),
+  };
+}
