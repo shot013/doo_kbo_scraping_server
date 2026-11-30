@@ -4,6 +4,7 @@ import {
   parseAdminLimit,
   parseAdminPage,
   parseAdminRange,
+  parseAdminScope,
   parseDbQueryId,
   parseDbSortBy,
 } from './admin-query';
@@ -68,5 +69,12 @@ describe('admin DB query parsing', () => {
     expect(parseDbQueryId(undefined)).toBeUndefined();
     expect(parseDbQueryId('-8812345678901234567')).toBe('-8812345678901234567');
     expect(() => parseDbQueryId('1;DROP')).toThrow(BadRequestException);
+  });
+
+  it('defaults scope to app and rejects unknown values', () => {
+    expect(parseAdminScope(undefined)).toBe('app');
+    expect(parseAdminScope('')).toBe('app');
+    expect(parseAdminScope('all')).toBe('all');
+    expect(() => parseAdminScope('admin')).toThrow(BadRequestException);
   });
 });

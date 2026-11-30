@@ -4,6 +4,8 @@ import {
   PaginatedResult,
 } from '../../../common/pagination/pagination';
 import { histogramPercentile } from '../domain/latency-histogram';
+import { categorizeRequest } from '../domain/request-category';
+import type { MetricScope, RequestCategory } from '../domain/request-category';
 import {
   MetricRange,
   RequestMetricAggregate,
@@ -27,6 +29,7 @@ export interface ServerTotals {
 export interface EndpointSummary {
   method: string;
   route: string;
+  category: RequestCategory;
   requestCount: number;
   clientErrorCount: number;
   serverErrorCount: number;
@@ -42,6 +45,10 @@ export interface ServerTimeseriesPoint {
   serverErrorCount: number;
   avgMs: number | null;
   p95Ms: number | null;
+}
+
+export interface CategorizedServerErrorLog extends ServerErrorLog {
+  category: RequestCategory;
 }
 
 export interface StatusCodePoint {
@@ -72,9 +79,13 @@ export class ServerMetricsService {
     private readonly repository: ServerMetricsRepository,
   ) {}
 
-  async totals(range: MetricRange): Promise<ServerTotals> {
+  async totals(
+    range: MetricRange,
+    scope: MetricScope = 'all',
+  ): Promise<ServerTotals> {
     const [agg] = await this.repository.aggregate({
       ...range,
+      scope,
       groupBy: 'total',
     });
     return {
@@ -87,15 +98,20 @@ export class ServerMetricsService {
     };
   }
 
-  async endpoints(range: MetricRange): Promise<EndpointSummary[]> {
+  async endpoints(
+    range: MetricRange,
+    scope: MetricScope = 'all',
+  ): Promise<EndpointSummary[]> {
     const rows = await this.repository.aggregate({
       ...range,
+      scope,
       groupBy: 'endpoint',
     });
     return rows
       .map((agg) => ({
         method: agg.method ?? '',
         route: agg.route ?? '',
+        category: categorizeRequest(agg.method ?? '', agg.route ?? ''),
         requestCount: agg.requestCount,
         clientErrorCount: agg.clientErrorCount,
         serverErrorCount: agg.serverErrorCount,
@@ -109,10 +125,12 @@ export class ServerMetricsService {
     range: MetricRange,
     interval: TimeInterval,
     filter: { method?: string; route?: string } = {},
+    scope: MetricScope = 'all',
   ): Promise<ServerTimeseriesPoint[]> {
     const rows = await this.repository.aggregate({
       ...range,
       ...filter,
+      scope,
       groupBy: 'time',
       interval,
     });
@@ -133,9 +151,11 @@ export class ServerMetricsService {
   async statusCodes(
     range: MetricRange,
     interval: TimeInterval,
+    scope: MetricScope = 'all',
   ): Promise<StatusCodePoint[]> {
     const rows = await this.repository.aggregate({
       ...range,
+      scope,
       groupBy: 'time-status',
       interval,
     });
@@ -154,12 +174,22 @@ export class ServerMetricsService {
     range: MetricRange,
     page: number,
     limit: number,
-  ): Promise<PaginatedResult<ServerErrorLog>> {
+    scope: MetricScope = 'all',
+  ): Promise<PaginatedResult<CategorizedServerErrorLog>> {
     const [rows, total] = await this.repository.findErrors(
       range,
       (page - 1) * limit,
       limit,
+      scope,
     );
-    return buildPaginatedResult(rows, total, page, limit);
+    return buildPaginatedResult(
+      rows.map((row) => ({
+        ...row,
+        category: categorizeRequest(row.method, row.route),
+      })),
+      total,
+      page,
+      limit,
+    );
   }
 }

@@ -8,6 +8,7 @@ import { DbMetricsService } from '../../db-metrics/application/db-metrics.servic
 import { ScrapeSourceHealth } from '../../scrape-source-health/domain/entities/scrape-source-health.entity';
 import { ScrapeSourceHealthService } from '../../scrape-source-health/application/scrape-source-health.service';
 import { ServerMetricsService } from '../../server-metrics/application/server-metrics.service';
+import type { MetricScope } from '../../server-metrics/domain/request-category';
 import { AdminInterval, AdminRange } from './admin-query';
 
 export interface RecentError {
@@ -49,12 +50,12 @@ export class AdminMetricsService {
     private readonly appMetrics: AppMetricsService,
   ) {}
 
-  async overview(range: AdminRange) {
+  async overview(range: AdminRange, scope: MetricScope) {
     const [server, sources, serverErrors, scrapeErrors, db, app, appErrors] =
       await Promise.all([
-        this.serverMetrics.totals(range),
+        this.serverMetrics.totals(range, scope),
         this.scrapeHealth.summarizeBySource(range),
-        this.serverMetrics.errors(range, 1, RECENT_ERROR_COUNT),
+        this.serverMetrics.errors(range, 1, RECENT_ERROR_COUNT, scope),
         this.scrapeHealth.findFailures({
           ...range,
           skip: 0,
@@ -94,6 +95,7 @@ export class AdminMetricsService {
     return {
       from: range.from.toISOString(),
       to: range.to.toISOString(),
+      scope,
       server: {
         requestCount: server.requestCount,
         serverErrorCount: server.serverErrorCount,
@@ -112,14 +114,15 @@ export class AdminMetricsService {
     };
   }
 
-  async serverEndpoints(range: AdminRange) {
+  async serverEndpoints(range: AdminRange, scope: MetricScope) {
     const [totals, items] = await Promise.all([
-      this.serverMetrics.totals(range),
-      this.serverMetrics.endpoints(range),
+      this.serverMetrics.totals(range, scope),
+      this.serverMetrics.endpoints(range, scope),
     ]);
     return {
       from: range.from.toISOString(),
       to: range.to.toISOString(),
+      scope,
       totals,
       items,
     };
@@ -129,22 +132,42 @@ export class AdminMetricsService {
     range: AdminRange,
     interval: AdminInterval,
     filter: { method?: string; route?: string },
+    scope: MetricScope,
   ) {
     return {
       interval,
-      items: await this.serverMetrics.timeseries(range, interval, filter),
+      scope,
+      items: await this.serverMetrics.timeseries(
+        range,
+        interval,
+        filter,
+        scope,
+      ),
     };
   }
 
-  async serverStatusCodes(range: AdminRange, interval: AdminInterval) {
+  async serverStatusCodes(
+    range: AdminRange,
+    interval: AdminInterval,
+    scope: MetricScope,
+  ) {
     return {
       interval,
-      items: await this.serverMetrics.statusCodes(range, interval),
+      scope,
+      items: await this.serverMetrics.statusCodes(range, interval, scope),
     };
   }
 
-  serverErrors(range: AdminRange, page: number, limit: number) {
-    return this.serverMetrics.errors(range, page, limit);
+  async serverErrors(
+    range: AdminRange,
+    page: number,
+    limit: number,
+    scope: MetricScope,
+  ) {
+    return {
+      scope,
+      ...(await this.serverMetrics.errors(range, page, limit, scope)),
+    };
   }
 
   async scrapeSources(range: AdminRange) {
