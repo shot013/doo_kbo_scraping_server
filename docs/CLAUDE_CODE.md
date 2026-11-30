@@ -5,16 +5,14 @@
 알아서 지키거나 훅이 기계적으로 강제합니다. 이 문서는 "지금 뭐가 자동으로 돌아가고
 있는지"를 파악하기 위한 사람용 참고 문서이며, Claude의 컨텍스트에는 로드되지 않습니다.
 
-## 준비: 하네스 키트 clone
+## 하네스 키트와의 관계
 
-공통 규칙은 별도 저장소인 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit)에
-있습니다. 저장소 루트에서 한 번 clone해 두세요 (`.gitignore` 대상이라 커밋되지 않습니다).
+공통 규칙의 원본은 별도 저장소인 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit)의
+`KIT_RULES.md`이고, 이 저장소에는 `.claude/rules/kit-rules.md`로 복사본이 커밋되어 있습니다.
+저장소만 받으면 따로 받을 것이 없습니다.
 
-```
-git clone https://github.com/shot013/doo_kbo_harness_kit.git
-```
-
-키트가 없으면 세션 시작 시 `check-kit` 훅이 경고를 띄우고, 키트 공통 규칙 없이 세션이 시작됩니다.
+키트의 `main`에서 원본이 바뀌면 이 저장소의 `develop`으로 동기화 PR(`chore/sync-kit-rules`)이 자동으로
+열립니다. `kit-rules.md`는 여기서 직접 고치지 않고, 모든 프로젝트에 해당하는 규칙 변경은 키트에 반영합니다.
 
 ## 규칙 계층
 
@@ -23,7 +21,7 @@ git clone https://github.com/shot013/doo_kbo_harness_kit.git
 
 | 단계 | 위치 | 담는 것 |
 |---|---|---|
-| 0. 키트 공통 규칙 | `doo_kbo_harness_kit/KIT_RULES.md` (`CLAUDE.md` 맨 위에서 `@` import) | 모든 프로젝트 공통: 규칙을 둘 자리, `MEMORY.md`/`ERRORS.md` 읽는 법, PR base(`develop`)·PR 단위·커밋 전 검증·충돌 확인 |
+| 0. 키트 공통 규칙 | `.claude/rules/kit-rules.md` (키트 `KIT_RULES.md`의 복사본, 자동 로드) | 모든 프로젝트 공통: 규칙을 둘 자리, `MEMORY.md`/`ERRORS.md` 읽는 법, PR base(`develop`)·PR 단위·커밋 전 검증·충돌 확인 |
 | 1. 프로젝트 최상위 | `CLAUDE.md` | 명령어, 아키텍처 요약, 여러 하위 파일이 공통으로 전제하는 규칙(계층 import 방향, 모듈 등록, 환경변수, 스크래핑 예의) |
 | 2. 하위 규칙 | `.claude/rules/architecture.md`, `code-style.md`, `git-workflow.md` (자동 로드) | 각 영역에만 해당하는 규칙 |
 | 3. 필요할 때만 | `.claude/skills/*`, `.claude/agents/*` | 특정 작업의 절차(본문은 호출될 때만 로드) |
@@ -36,7 +34,7 @@ git clone https://github.com/shot013/doo_kbo_harness_kit.git
 
 | 규칙 | 위치 |
 |---|---|
-| PR base는 `develop`, PR 하나 = 리뷰 단위 하나, 커밋 전 `/verify`와 충돌 확인 | 키트 `KIT_RULES.md` |
+| PR base는 `develop`, PR 하나 = 리뷰 단위 하나, 커밋 전 `/verify`와 충돌 확인 | 키트 공통 규칙 `.claude/rules/kit-rules.md` |
 | 브랜치명, Conventional Commits, `main` 직접 push 금지 | `guard-git` 훅 |
 | 작업 브랜치에서만 편집, 병합된 마이그레이션 수정 금지 | `guard-edit` 훅 |
 | 포맷(Prettier) | `format-on-save` 훅 + CI `format:check` |
@@ -67,13 +65,12 @@ git clone https://github.com/shot013/doo_kbo_harness_kit.git
 사람 개입 없이 자동으로 실행되며, 팀 공유 설정이라 저장소를 받는 모든 사람에게 적용됩니다.
 파싱에 실패하면 통과시키므로(fail-open) 편의 장치이지 보안 경계가 아닙니다.
 
-- **check-kit** (SessionStart) — 키트가 없으면 경고
 - **block-generated-edit** (Edit/Write 전) — `dist/`, `coverage/` 수정 차단
 - **guard-edit** (Edit/Write 전) — `main`/`master`/`develop`에서 추적 파일 편집 차단, `origin/develop`·`origin/main`에 이미 있는 마이그레이션 수정 차단
 - **guard-git** (Bash 전) — `main`/`master` 직접 push, 규약 밖 브랜치명, Conventional Commits가 아닌 커밋 메시지 차단
 - **format-on-save** (Edit/Write 후) — 수정한 `.ts` 파일에 프로젝트의 prettier 적용
 
-`check-kit`, `block-generated-edit`은 키트 템플릿 그대로이고, `guard-git`은 키트 템플릿에서
+`block-generated-edit`은 키트 템플릿 그대로이고, `guard-git`은 키트 템플릿에서
 heredoc 커밋 처리와 브랜치명 규약(이슈 번호 선택, `docs/` 허용)을 고친 버전입니다.
 훅을 바꿨다면 JSON 입력을 직접 만들어 넣어 차단/통과가 의도대로인지 확인하세요.
 훅 스크립트는 `.gitattributes`(`*.sh eol=lf`, 키트와 동일)로 LF를 유지합니다 — CRLF로 체크아웃되면 Git Bash 밖에서는 훅이 깨집니다.
@@ -88,7 +85,7 @@ heredoc 커밋 처리와 브랜치명 규약(이슈 번호 선택, `docs/` 허�
 ## MEMORY.md / ERRORS.md
 
 코드나 git 히스토리로는 알 수 없는 맥락을 기록하는 문서입니다. 컨텍스트에 자동 로드되지
-**않으며**, 필요할 때 grep해서 해당 부분만 읽습니다 (키트 `KIT_RULES.md`의 "작업 맥락").
+**않으며**, 필요할 때 grep해서 해당 부분만 읽습니다 (키트 공통 규칙 `kit-rules.md`의 "작업 맥락").
 
 - `MEMORY.md` — 결정 사항과 그 이유, 진행 중인 작업, 배경 맥락
 - `ERRORS.md` — 재발 가능한 에러의 증상/원인/해결
