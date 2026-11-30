@@ -1,4 +1,11 @@
-import { BadRequestException, Body, Controller, Post } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { AdminAuthGuard } from '../../admin-auth/application/admin-auth.guard';
 import { ScrapeGamePreviewRequestDto } from './dto/scrape-game-preview-request.dto';
 import { ScrapeGameStatsRequestDto } from './dto/scrape-game-stats-request.dto';
 import { ScrapeRequestDto } from './dto/scrape-request.dto';
@@ -6,6 +13,7 @@ import { ScrapeRosterRequestDto } from './dto/scrape-roster-request.dto';
 import { ScrapeService, ScrapeSummary } from './scrape.service';
 
 @Controller('scrape')
+@UseGuards(AdminAuthGuard)
 export class ScrapeController {
   constructor(private readonly scrapeService: ScrapeService) {}
 

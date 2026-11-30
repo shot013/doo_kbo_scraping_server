@@ -6,6 +6,9 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './common/database/database.module';
+import { AdminAuthModule } from './modules/admin-auth/admin-auth.module';
+import { AdminMetricsModule } from './modules/admin-metrics/admin-metrics.module';
+import { ServerMetricsModule } from './modules/server-metrics/server-metrics.module';
 import { ActionLogModule } from './modules/action-log/action-log.module';
 import { ExampleModule } from './modules/example/example.module';
 import { GameModule } from './modules/game/game.module';
@@ -38,6 +41,9 @@ import { ScrapeModule } from './modules/scrape/scrape.module';
       }),
     }),
     DatabaseModule,
+    ServerMetricsModule,
+    AdminAuthModule,
+    AdminMetricsModule,
     ActionLogModule,
     ExampleModule,
     GameModule,

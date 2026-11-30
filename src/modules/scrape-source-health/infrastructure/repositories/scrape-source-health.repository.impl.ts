@@ -1,13 +1,22 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ScrapeSourceHealth } from '../../domain/entities/scrape-source-health.entity';
+import {
+  ScrapeSourceHealth,
+  ScrapeStatus,
+} from '../../domain/entities/scrape-source-health.entity';
 import {
   LogScrapeAttemptInput,
+  ScrapeFailureQuery,
+  ScrapeRange,
   ScrapeSourceHealthFilter,
   ScrapeSourceHealthRepository,
+  ScrapeSourceSummary,
+  ScrapeTimeseriesRow,
 } from '../../domain/repositories/scrape-source-health.repository';
 import { ScrapeSourceHealthOrmEntity } from '../orm/scrape-source-health.orm-entity';
+
+type Row = Record<string, string | number | Date | null>;
 
 @Injectable()
 export class ScrapeSourceHealthRepositoryImpl implements ScrapeSourceHealthRepository {
@@ -36,6 +45,89 @@ export class ScrapeSourceHealthRepositoryImpl implements ScrapeSourceHealthRepos
       take: filter.limit ?? 100,
     });
     return rows.map((row) => this.toDomain(row));
+  }
+
+  async summarizeBySource(range: ScrapeRange): Promise<ScrapeSourceSummary[]> {
+    const rows: Row[] = await this.ormRepository.query(
+      `SELECT s.source_name,
+              COUNT(*) AS run_count,
+              COUNT(*) FILTER (WHERE s.status = 'SUCCESS') AS success_count,
+              COUNT(*) FILTER (WHERE s.status = 'FAILURE') AS failure_count,
+              AVG(s.duration_ms) AS avg_ms,
+              MAX(s.duration_ms) AS max_ms,
+              COALESCE(SUM(s.items_scraped), 0) AS items_scraped,
+              MAX(s.scraped_at) AS last_run_at,
+              (SELECT l.status FROM scrape_source_health l
+                WHERE l.source_name = s.source_name
+                  AND l.scraped_at >= $1 AND l.scraped_at < $2
+                ORDER BY l.scraped_at DESC, l.id DESC LIMIT 1) AS last_status
+       FROM scrape_source_health s
+       WHERE s.scraped_at >= $1 AND s.scraped_at < $2
+       GROUP BY s.source_name
+       ORDER BY s.source_name`,
+      [range.from, range.to],
+    );
+    return rows.map((row) => ({
+      sourceName: String(row.source_name),
+      runCount: Number(row.run_count),
+      successCount: Number(row.success_count),
+      failureCount: Number(row.failure_count),
+      avgMs: row.avg_ms === null ? null : Math.round(Number(row.avg_ms)),
+      maxMs: row.max_ms === null ? null : Number(row.max_ms),
+      itemsScraped: Number(row.items_scraped),
+      lastRunAt: row.last_run_at === null ? null : new Date(row.last_run_at),
+      lastStatus: (row.last_status as ScrapeStatus | null) ?? null,
+    }));
+  }
+
+  async timeseries(
+    range: ScrapeRange,
+    interval: 'hour' | 'day',
+  ): Promise<ScrapeTimeseriesRow[]> {
+    const unit = interval === 'day' ? 'day' : 'hour';
+    const rows: Row[] = await this.ormRepository.query(
+      `SELECT (date_trunc('${unit}', scraped_at AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul') AS time,
+              source_name,
+              COUNT(*) AS run_count,
+              COUNT(*) FILTER (WHERE status = 'FAILURE') AS failure_count,
+              AVG(duration_ms) AS avg_ms
+       FROM scrape_source_health
+       WHERE scraped_at >= $1 AND scraped_at < $2
+       GROUP BY 1, 2
+       ORDER BY 1, 2`,
+      [range.from, range.to],
+    );
+    return rows.map((row) => ({
+      time: new Date(row.time as Date),
+      sourceName: String(row.source_name),
+      runCount: Number(row.run_count),
+      failureCount: Number(row.failure_count),
+      avgMs: row.avg_ms === null ? null : Math.round(Number(row.avg_ms)),
+    }));
+  }
+
+  async findFailures(
+    query: ScrapeFailureQuery,
+  ): Promise<[ScrapeSourceHealth[], number]> {
+    const qb = this.ormRepository
+      .createQueryBuilder('s')
+      .where('s.status = :status', { status: ScrapeStatus.FAILURE })
+      .andWhere('s.scrapedAt >= :from AND s.scrapedAt < :to', {
+        from: query.from,
+        to: query.to,
+      });
+    if (query.sourceName) {
+      qb.andWhere('s.sourceName = :sourceName', {
+        sourceName: query.sourceName,
+      });
+    }
+    const [rows, total] = await qb
+      .orderBy('s.scrapedAt', 'DESC')
+      .addOrderBy('s.id', 'DESC')
+      .skip(query.skip)
+      .take(query.take)
+      .getManyAndCount();
+    return [rows.map((row) => this.toDomain(row)), total];
   }
 
   private toDomain(row: ScrapeSourceHealthOrmEntity): ScrapeSourceHealth {

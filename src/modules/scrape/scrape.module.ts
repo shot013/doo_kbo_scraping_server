@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AdminAuthModule } from '../admin-auth/admin-auth.module';
 import { GameEventsModule } from '../game-events/game-events.module';
 import { GameLineScoresModule } from '../game-line-scores/game-line-scores.module';
 import { GamePreviewModule } from '../game-preview/game-preview.module';
@@ -23,6 +24,7 @@ import { StandingsScraper } from './infrastructure/scrapers/standings.scraper';
 
 @Module({
   imports: [
+    AdminAuthModule,
     GameModule,
     GamePreviewModule,
     GameStatsModule,

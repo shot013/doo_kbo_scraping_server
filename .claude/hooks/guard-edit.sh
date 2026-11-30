@@ -6,7 +6,7 @@
 #      origin/develop or origin/main may have run in production; change the schema
 #      with a new migration instead (see commit e807ac3).
 #
-# Files outside this repository (the harness kit, Claude memory, scratch files) and
+# Files outside this repository (Claude memory, scratch files) and
 # gitignored files (.env, docs/ops/, settings.local.json) are not checked.
 # Parses hook stdin JSON with grep/sed only (no jq/python dependency) for portability.
 # Fails open: anything it cannot resolve confidently is allowed through.
