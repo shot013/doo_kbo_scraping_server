@@ -97,11 +97,11 @@ src/
   database/                 # TypeORM CLI용 DataSource, migrations/
   modules/
     game/  game-stats/  standings/  players/  plate-appearances/
-    season-stats/  game-preview/  action-log/  scrape-source-health/
+    season-stats/  game-preview/  scrape-source-health/
     game-events/  game-line-scores/
                             # domain / infrastructure / application 3계층
-    admin-auth/  admin-metrics/  server-metrics/
-                            # 관리자 로그인 · /admin 조회 API · 요청 지표 수집
+    admin-auth/  admin-metrics/  server-metrics/  app-metrics/
+                            # 관리자 로그인 · /admin 조회 API · 요청 지표 수집 · 앱 지표 수집
     teams/  records/  game-results/  game-summaries/
                             # application만 (다른 모듈 service 조합)
     scrape/                 # 스크래퍼 + 스케줄러, 결과를 각 모듈 service로 저장
@@ -245,7 +245,7 @@ npm run test           # 전체 테스트
 
 응답 형식은 컨트롤러 참고 (별도 global prefix 없음). 목록 API는 페이지네이션 공통 응답 `{ data, total, page, limit, totalPages }`을 사용하며, `page`/`limit` 기본값은 각각 `1`/`20` (`limit` 최대 `100`), `sortOrder` 기본값은 `ASC`.
 
-**관리자 인증**: `/admin/*`(로그인 제외), `POST /scrape/*`, `GET /action-logs`, `GET /scrape-source-health`는 `Authorization: Bearer <토큰>`(관리자 로그인) 또는 `X-Admin-Key: <운영 키>`(서버 `.env`의 `ADMIN_API_KEY`, 서버 안 호출용)가 있어야 하고 없으면 401입니다. 앱이 쓰는 조회 API와 `POST /action-logs`는 인증 없이 열려 있습니다. CORS는 `ADMIN_WEB_ORIGINS`(기본 `https://shot013.github.io`, `http://localhost:5173`)만 허용합니다.
+**관리자 인증**: `/admin/*`(로그인 제외), `POST /scrape/*`, `GET /scrape-source-health`는 `Authorization: Bearer <토큰>`(관리자 로그인) 또는 `X-Admin-Key: <운영 키>`(서버 `.env`의 `ADMIN_API_KEY`, 서버 안 호출용)가 있어야 하고 없으면 401입니다. 앱이 쓰는 조회 API와 `POST /app-events`는 인증 없이 열려 있습니다. CORS는 `ADMIN_WEB_ORIGINS`(기본 `https://shot013.github.io`, `http://localhost:5173`)만 허용합니다.
 
 쿼리 값의 형식이 틀리면 400을 반환합니다: enum 쿼리(`/games`의 `status`·`series`, `/game-stats`의 `statType`, `/scrape-source-health`의 `status`)는 목록 밖의 값(대소문자 구분, 응답에 허용 값 표시), `seasonYear`와 페이징이 없는 목록의 `limit`(`/records/*`, `/season-stats/*`, `/scrape-source-health`)은 양의 정수가 아닌 값, 날짜 쿼리(`/games`의 `gameDate`, `/game-results/recent`의 `date`)는 실제로 없는 날짜나 `YYYY-MM-DD`가 아닌 값. 페이징 목록의 `page`/`limit`은 지금처럼 잘못된 값이면 기본값을 씁니다.
 
@@ -359,15 +359,17 @@ npm run test           # 전체 테스트
   - 경기 시간대: 오늘·어제(KST) 경기 중 시작 10분 전부터 `FINISHED`가 될 때까지(취소·연기 제외, 시작 후 최대 6시간)인 경기가 있으면 그 경기가 속한 달. 자정을 넘겨 끝나는 월말 경기도 해당 월로 갱신됨
 - 모든 스크래핑 외부 요청에는 15초 타임아웃이 걸려 있음 (`scrape-request.ts`)
 
-### Action Logs (`src/modules/action-log`)
+### App Events (`src/modules/app-metrics`) — 앱이 호출
 
 | Method | Path | Query/Body | 설명 |
 | --- | --- | --- | --- |
-| POST | `/action-logs` | body: `logs`(배열, 필수, 각 항목 `route`만 필수 — `userId`(회원 기능 미도입으로 선택), `previousRoute`, `params`, `platform`, `osVersion`, `occurredAt`(미지정 시 서버 수신 시각)) | 앱이 일정 주기로 모아 보낸 라우트 이동 로그를 일괄 저장 |
-| GET | `/action-logs` | `userId`, `route`, `page`, `limit`, `sortOrder`(`ASC`\|`DESC`, 기본 `DESC`) | 액션 로그 목록 조회 (기본적으로 최신순). 관리자 인증 필요 |
+| POST | `/app-events` | body: `events`(배열, 1~100개, 본문 100KB 이하) | 앱이 모아 보낸 지표 이벤트 저장. 202 `{ accepted, duplicated, rejected, errors: [{ index, reason }] }` |
 
-- `route`는 앱 화면 경로 문자열(예: `/home/my`)
-- 클릭마다 전송하지 않고 클라이언트가 일정 시간 동안 모은 로그를 배열로 묶어 전송하는 것을 전제로 함
+- 이벤트 필드(정책서 6.3 "사용 지표 수집 형식"): `eventId`(UUID, 중복 제거), `eventType`(`start`\|`screen`\|`action`\|`error`), `name`(1~100자), `route`·`previousRoute`(최대 255자, null 가능), `params`(객체 또는 null, JSON 1,000자 이하. 오류는 `message`를 목록에 보임), `installId`·`sessionId`(UUID), `appVersion`(최대 32자), `platform`(`android`\|`ios`), `osVersion`(최대 64자, null 가능), `occurredAt`(ISO 8601, 7일 전 ~ 10분 후)
+- 형식이 틀린 이벤트만 빼고 저장한다(`errors`는 앞 10개). 이미 받은 `eventId`는 `duplicated`로 세고 다시 저장·집계하지 않는다. 묶음 모양이 틀리거나 0개·100개 초과면 400, 100KB 초과는 413
+- 같은 IP 1분 120회 또는 같은 `installId` 1분 20회를 넘으면 429(`Retry-After` 초). IP는 CloudFront 원본 헤더가 맞을 때만 전달 헤더에서 읽고 저장하지 않는다
+- 원본은 `app_events`(옛 `action_logs`를 넓힘)에 90일, 새로 저장된 이벤트만 메모리에서 1시간 구간별(종류·이름·화면·직전 화면·앱 버전·플랫폼)로 합산해 1분마다 `app_event_metrics`에 upsert, 한국 날짜별 설치는 `app_daily_installs`에 계속 보관
+- 매일 04:40 KST: 90일 지난 1시간 집계를 하루(KST) 단위로 합치고, 90일 지난 원본을 지움
 
 ### Scrape Source Health (`src/modules/scrape-source-health`)
 
@@ -381,7 +383,7 @@ npm run test           # 전체 테스트
 | --- | --- | --- | --- |
 | POST | `/admin/auth/login` | body: `username`, `password` | `{ accessToken, tokenType: "Bearer", expiresIn }`(초, 기본 43200). 틀리면 401, 같은 IP에서 10분 안에 5번 틀리면 10분간 429, 계정이 설정되지 않았으면 503 |
 | GET | `/admin/auth/me` | - | `{ username }` |
-| GET | `/admin/overview` | `from`, `to` | `{ from, to, server: { requestCount, serverErrorCount, errorRate, avgMs, p95Ms }, scrape: { runCount, failureCount, successRate }, recentErrors: [{ source: "server"\|"scrape", occurredAt, title, message }] }` (최근 오류 10건) |
+| GET | `/admin/overview` | `from`, `to` | `{ from, to, server: { requestCount, serverErrorCount, errorRate, avgMs, p95Ms }, scrape: { runCount, failureCount, successRate }, app: { todayUserCount, yesterdayUserCount, errorCount }, recentErrors: [{ source: "server"\|"scrape"\|"app", occurredAt, title, message }] }` (최근 오류 10건, `app`의 오늘·어제는 KST 날짜) |
 | GET | `/admin/server/endpoints` | `from`, `to` | `{ from, to, totals: { requestCount, clientErrorCount, serverErrorCount, errorRate, avgMs, p95Ms, directCount, cloudfrontCount }, items: [{ method, route, requestCount, clientErrorCount, serverErrorCount, errorRate, avgMs, p95Ms, maxMs }] }` (요청 수 내림차순) |
 | GET | `/admin/server/timeseries` | `from`, `to`, `interval`, `method`, `route` | `{ interval, items: [{ time, requestCount, serverErrorCount, avgMs, p95Ms }] }` (`method`·`route` 생략 시 전체) |
 | GET | `/admin/server/status-codes` | `from`, `to`, `interval` | `{ interval, items: [{ time, statusCode, count }] }` |
@@ -389,11 +391,21 @@ npm run test           # 전체 테스트
 | GET | `/admin/scrape/sources` | `from`, `to` | `{ from, to, items: [{ sourceName, runCount, successCount, failureCount, successRate, avgMs, maxMs, itemsScraped, lastRunAt, lastStatus }] }` |
 | GET | `/admin/scrape/timeseries` | `from`, `to`, `interval` | `{ interval, items: [{ time, sourceName, runCount, failureCount, avgMs }] }` |
 | GET | `/admin/scrape/errors` | `from`, `to`, `sourceName`, `page`, `limit` | 스크랩 실패 목록 `{ id, sourceName, scrapedAt, httpStatusCode, errorMessage, targetUrl }` (최신순) |
+| GET | `/admin/app/meta` | - | `{ collectionStartedAt, appVersions, platforms }` (수집 시작일과 필터 목록) |
+| GET | `/admin/app/starts` | `from`, `to`, `interval` | `{ from, to, interval, totals: { startCount, userCount, newInstallCount, avgDailyUserCount }, items: [{ time, startCount, userCount, newInstallCount }], versions: [{ appVersion, userCount }], osVersions: [{ platform, osVersion, userCount }] }` |
+| GET | `/admin/app/screens` | `from`, `to` | `{ from, to, items: [{ name, viewCount }] }` (내림차순) |
+| GET | `/admin/app/screens/timeseries` | `from`, `to`, `interval`, `name` | `{ interval, items: [{ time, viewCount }] }` (`name` 생략 시 전체) |
+| GET | `/admin/app/screens/referrers` | `from`, `to`, `name`(필수) | `{ name, items: [{ previousRoute, count }] }` (`previousRoute` null = 첫 화면) |
+| GET | `/admin/app/actions` | `from`, `to` | `{ from, to, items: [{ name, count }] }` |
+| GET | `/admin/app/actions/timeseries` | `from`, `to`, `interval`, `names`(쉼표 구분) | `{ interval, items: [{ time, name, count }] }` (`names` 생략 시 기간 상위 5개) |
+| GET | `/admin/app/errors/summary` | `from`, `to` | `{ from, to, totals: { errorCount, userCount }, byType: [{ name, count }], byScreen: [{ route, count }], byVersion: [{ appVersion, count }] }` |
+| GET | `/admin/app/errors` | `from`, `to`, `name`, `page`, `limit` | 앱 오류 원본 목록 `{ id, occurredAt, name, route, appVersion, platform, osVersion, message, params }` (최신순, 90일) |
 
 - `from`/`to`는 ISO 8601. 기본은 최근 24시간, 최대 92일, 형식이 틀리거나 `from >= to`면 400. 응답 시각은 UTC ISO 문자열
 - `interval`은 `hour`\|`day`, 기본은 기간 3일 이하면 `hour` 아니면 `day`. 묶음 경계는 KST
 - 목록은 `{ data, total, page, limit, totalPages }`, `limit` 기본 20·최대 100
 - `errorRate`는 5xx / 전체, `successRate`는 성공 / 실행. 데이터가 없으면 `null`. `p95Ms`는 응답 시간 구간 히스토그램(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000ms 상한)으로 구한 근삿값
+- `/admin/app/*`은 모두 선택 필터 `appVersion`, `platform`을 받는다. 순위·추이는 1시간 집계에서, 사용자 수(고유 `installId`)는 원본(합계와 `hour` 묶음)이나 한국 날짜별 설치(`day` 묶음, 새 설치 = 처음 본 날, 일평균, 버전·OS 분포)에서 센다. `hour` 묶음의 `newInstallCount`는 0. 시계열은 값이 있는 구간만 내려간다
 - `route`는 `/games/:id` 같은 라우트 패턴이고 매칭되지 않은 요청은 `(unmatched)`. `via`는 `direct`\|`cloudfront`(CloudFront 원본 헤더 `X-Origin-Verify`가 `CLOUDFRONT_ORIGIN_SECRET`과 같을 때만)
 
 ### Server Metrics (`src/modules/server-metrics`, 엔드포인트 없음)
@@ -415,7 +427,7 @@ npm run test           # 전체 테스트
 
 모든 API는 `Controller → Service → Repository(TypeORM) → DB` 계층을 통과합니다. `domain`은 Nest/TypeORM을 모르는 순수 인터페이스·엔티티만 가지고, `infrastructure`가 이를 구현합니다 (자세한 규칙은 `.claude/rules/architecture.md` 참고).
 
-### 조회 API — Games / Game Stats / Standings / Scrape Source Health / Action Logs
+### 조회 API — Games / Game Stats / Standings / Scrape Source Health
 
 ```
 Controller (application/*.controller.ts)
@@ -425,9 +437,9 @@ Controller (application/*.controller.ts)
         → TypeORM Entity (infrastructure/orm/*.orm-entity.ts) → Postgres
 ```
 
-예: `GET /games` → `GameController.findAll` → `GameService.findAll` → `GAME_REPOSITORY` 토큰으로 주입된 구현체가 쿼리 실행 → ORM 결과를 domain `Game` 엔티티로 변환해 페이지네이션 응답으로 반환. `Game Stats`/`Standings`/`Scrape Source Health`/`Action Logs` 조회도 동일한 구조입니다.
+예: `GET /games` → `GameController.findAll` → `GameService.findAll` → `GAME_REPOSITORY` 토큰으로 주입된 구현체가 쿼리 실행 → ORM 결과를 domain `Game` 엔티티로 변환해 페이지네이션 응답으로 반환. `Game Stats`/`Standings`/`Scrape Source Health` 조회도 동일한 구조입니다.
 
-- `POST /action-logs`는 스크랩 파이프라인이 아니라 앱 클라이언트가 직접 호출하는 쓰기 API입니다. 클라이언트가 일정 주기로 모아 보낸 로그 배열(`body.logs`)을 `ActionLogController.logMany` → `ActionLogService.logMany` → `ACTION_LOG_REPOSITORY` 구현체가 한 번에 insert (스크래핑 API처럼 실패 시 별도 상태 기록 없이 예외가 그대로 전파됨)
+- `POST /app-events`는 앱이 직접 호출하는 쓰기 API입니다. `AppEventsController`가 호출 빈도를 세고 묶음 모양을 본 뒤 → `AppEventsService`가 이벤트별로 형식을 걸러 `APP_METRICS_REPOSITORY` 구현체로 한 번에 insert(`eventId` 충돌은 건너뜀) → 새로 저장된 이벤트만 `AppMetricsCollector`가 메모리에서 1시간 구간별로 합산해 1분마다 집계 테이블에 씀
 
 ### 조합 API — Teams / Players / Records / Game Results / Game Summaries
 

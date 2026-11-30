@@ -3,13 +3,14 @@ import {
   buildPaginatedResult,
   PaginatedResult,
 } from '../../../common/pagination/pagination';
+import { AppMetricsService } from '../../app-metrics/application/app-metrics.service';
 import { ScrapeSourceHealth } from '../../scrape-source-health/domain/entities/scrape-source-health.entity';
 import { ScrapeSourceHealthService } from '../../scrape-source-health/application/scrape-source-health.service';
 import { ServerMetricsService } from '../../server-metrics/application/server-metrics.service';
 import { AdminInterval, AdminRange } from './admin-query';
 
 export interface RecentError {
-  source: 'server' | 'scrape';
+  source: 'server' | 'scrape' | 'app';
   occurredAt: string;
   title: string;
   message: string | null;
@@ -43,19 +44,23 @@ export class AdminMetricsService {
   constructor(
     private readonly serverMetrics: ServerMetricsService,
     private readonly scrapeHealth: ScrapeSourceHealthService,
+    private readonly appMetrics: AppMetricsService,
   ) {}
 
   async overview(range: AdminRange) {
-    const [server, sources, serverErrors, scrapeErrors] = await Promise.all([
-      this.serverMetrics.totals(range),
-      this.scrapeHealth.summarizeBySource(range),
-      this.serverMetrics.errors(range, 1, RECENT_ERROR_COUNT),
-      this.scrapeHealth.findFailures({
-        ...range,
-        skip: 0,
-        take: RECENT_ERROR_COUNT,
-      }),
-    ]);
+    const [server, sources, serverErrors, scrapeErrors, app, appErrors] =
+      await Promise.all([
+        this.serverMetrics.totals(range),
+        this.scrapeHealth.summarizeBySource(range),
+        this.serverMetrics.errors(range, 1, RECENT_ERROR_COUNT),
+        this.scrapeHealth.findFailures({
+          ...range,
+          skip: 0,
+          take: RECENT_ERROR_COUNT,
+        }),
+        this.appMetrics.overview(range),
+        this.appMetrics.recentErrors(range, RECENT_ERROR_COUNT),
+      ]);
 
     const runCount = sources.reduce((sum, s) => sum + s.runCount, 0);
     const failureCount = sources.reduce((sum, s) => sum + s.failureCount, 0);
@@ -72,6 +77,12 @@ export class AdminMetricsService {
         occurredAt: e.scrapedAt.toISOString(),
         title: e.sourceName,
         message: e.errorMessage,
+      })),
+      ...appErrors.map((e) => ({
+        source: 'app' as const,
+        occurredAt: e.occurredAt,
+        title: e.route ? `${e.name} · ${e.route}` : e.name,
+        message: e.message,
       })),
     ]
       .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
@@ -92,6 +103,7 @@ export class AdminMetricsService {
         failureCount,
         successRate: runCount > 0 ? (runCount - failureCount) / runCount : null,
       },
+      app,
       recentErrors,
     };
   }

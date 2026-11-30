@@ -9,7 +9,7 @@
 - 사람의 승인이 필요한 작업: `main` 병합(= 배포), 강제 배포, 마이그레이션 되돌리기, DB 복구, 백필/스크래핑 POST 등 운영 데이터를 바꾸는 모든 작업.
 - 승인 없이 해도 되는 작업: 상태 조회, 로그 확인, DB `SELECT`, `GET` 요청 같은 읽기 전용 조회.
 - 서버 로그 시각은 UTC입니다 (KST = UTC+9).
-- 운영 API(`POST /scrape/*`, `GET /action-logs`, `GET /scrape-source-health`)와 `/admin/*`는 잠겨 있습니다. 서버 안에서 호출할 때는 `.env`의 `ADMIN_API_KEY`를 `X-Admin-Key` 헤더로 보냅니다 (7.3). 앱이 쓰는 조회 API와 `POST /action-logs`는 잠그지 않았습니다.
+- 운영 API(`POST /scrape/*`, `GET /scrape-source-health`)와 `/admin/*`는 잠겨 있습니다. 서버 안에서 호출할 때는 `.env`의 `ADMIN_API_KEY`를 `X-Admin-Key` 헤더로 보냅니다 (7.3). 앱이 쓰는 조회 API와 `POST /app-events`(앱 지표 수집)는 잠그지 않았습니다.
 - 주소: 앱 구버전은 `http://15.164.113.221:3651`(직접), 관리자 웹과 새 버전 앱은 CloudFront 주소 `https://dd4ur987mn56u.cloudfront.net`(9.5)를 씁니다. 두 길 모두 계속 열어 둡니다.
 - 스케줄: 경기·시즌 기록 수집은 매시 정각 17:00–01:00 KST, 로스터 수집은 매일 18:00 KST.
 
