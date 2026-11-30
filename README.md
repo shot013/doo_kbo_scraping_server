@@ -100,13 +100,15 @@ src/
     season-stats/  game-preview/  action-log/  scrape-source-health/
     game-events/  game-line-scores/
                             # domain / infrastructure / application 3계층
+    admin-auth/  admin-metrics/  server-metrics/
+                            # 관리자 로그인 · /admin 조회 API · 요청 지표 수집
     teams/  records/  game-results/  game-summaries/
                             # application만 (다른 모듈 service 조합)
     scrape/                 # 스크래퍼 + 스케줄러, 결과를 각 모듈 service로 저장
     example/                # 새 모듈을 만들 때 복사하는 템플릿 (인메모리)
 ```
 
-API별 호출 경로는 아래 [API 호출 플로우](#api-호출-플로우), 새 모듈 추가 절차는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)에 있습니다.
+CloudFront와 관리자 웹을 포함한 전체 구성, 지표 수집·관리자 조회 흐름, 배포 흐름은 [docs/STRUCTURE.md](docs/STRUCTURE.md)에 있습니다. API별 호출 경로는 아래 [API 호출 플로우](#api-호출-플로우), 새 모듈 추가 절차는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)에 있습니다.
 
 ## Claude Code로 개발하는 방식
 

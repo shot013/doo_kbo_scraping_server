@@ -1,0 +1,217 @@
+# 구조도
+
+이 서버가 무엇과 연결되고, 요청과 데이터가 어떤 순서로 흐르는지 그림으로 정리한 문서입니다. 계층 규칙과 새 모듈 추가 절차는 [ARCHITECTURE.md](./ARCHITECTURE.md), API별 상세 호출 경로는 [README의 API 호출 플로우](../README.md#api-호출-플로우), 배포 명령은 [DEPLOY_RUNBOOK.md](./DEPLOY_RUNBOOK.md)에 있습니다.
+
+구조가 바뀌는 PR(모듈 추가·삭제, 외부 연결, 데이터 흐름, 배포 절차 변경)은 같은 PR에서 이 문서를 고칩니다.
+
+## 1. 전체 구성
+
+앱과 관리자 웹은 서버 하나를 씁니다. 이미 설치된 구버전 앱은 서버 주소(3651 포트)로 바로 붙고, 관리자 웹과 새 버전 앱은 HTTPS를 위해 CloudFront를 거칩니다. 서버는 KBO 사이트와 네이버 스포츠에서 데이터를 모아 Postgres에 저장하고, 앱 요청에는 저장된 데이터만 돌려줍니다.
+
+```mermaid
+flowchart LR
+  subgraph Clients["사용자"]
+    OLDAPP["직관 앱 구버전<br/>(Flutter)"]
+    NEWAPP["직관 앱 새 버전<br/>(Flutter, 2.0.1~)"]
+    ADMIN["관리자 웹<br/>(React, GitHub Pages)"]
+  end
+
+  CF["CloudFront<br/>HTTPS · 캐시 없음<br/>원본 헤더 X-Origin-Verify"]
+
+  subgraph EC2["AWS EC2 · docker compose"]
+    APPSRV["Nest.js 서버 :3651"]
+    PG[("PostgreSQL 16")]
+  end
+
+  subgraph Sources["스크래핑 대상"]
+    KBO["KBO 공식 사이트<br/>일정 · 순위 · 로스터 · 시즌 기록 · 프리뷰"]
+    NAVER["네이버 스포츠 API<br/>박스스코어 · 문자중계 · 실시간 스코어"]
+  end
+
+  SENTRY["Sentry"]
+
+  OLDAPP -- "HTTP :3651" --> APPSRV
+  NEWAPP -- "HTTPS" --> CF
+  ADMIN -- "HTTPS + 로그인 토큰" --> CF
+  CF -- "HTTP :3651" --> APPSRV
+  APPSRV --> PG
+  APPSRV -- "fetch · Cheerio" --> KBO
+  APPSRV -- "헤드리스 Chromium" --> NAVER
+  APPSRV -.->|"예외"| SENTRY
+```
+
+## 2. 모듈 구성
+
+`src/modules/` 아래 모듈을 역할별로 묶은 그림입니다. 화살표는 "이 모듈의 service를 가져다 쓴다"는 뜻입니다. 모듈 안의 `domain` / `infrastructure` / `application` 계층은 [ARCHITECTURE.md](./ARCHITECTURE.md)를 봅니다.
+
+```mermaid
+flowchart TB
+  subgraph Collect["수집"]
+    SCRAPE["scrape<br/>스케줄러 + 스크래퍼"]
+  end
+
+  subgraph Data["데이터 (테이블을 가진 모듈)"]
+    GAME["game"]
+    STATS["game-stats"]
+    STAND["standings"]
+    PLAYERS["players"]
+    PA["plate-appearances"]
+    SEASON["season-stats"]
+    PREVIEW["game-preview"]
+    EVENTS["game-events"]
+    LINE["game-line-scores"]
+    HEALTH["scrape-source-health<br/>스크랩 실행 기록"]
+    ALOG["action-log<br/>앱 행동 로그"]
+  end
+
+  subgraph Combine["조합 (테이블 없음)"]
+    TEAMS["teams"]
+    RECORDS["records"]
+    RESULTS["game-results"]
+    SUMMARY["game-summaries"]
+  end
+
+  subgraph Admin["관리자"]
+    AUTH["admin-auth<br/>로그인 · 가드"]
+    METRICS["server-metrics<br/>요청 지표 수집"]
+    AMET["admin-metrics<br/>/admin 조회 API"]
+  end
+
+  SCRAPE --> GAME & STATS & STAND & PLAYERS & PA & SEASON & PREVIEW & EVENTS & LINE
+  SCRAPE --> HEALTH
+  TEAMS --> STAND & GAME & PLAYERS
+  RECORDS --> SEASON & PLAYERS
+  RESULTS --> GAME & STATS
+  SUMMARY --> GAME & STATS & EVENTS & LINE
+  AMET --> METRICS & HEALTH
+  AUTH -.->|"가드"| SCRAPE & HEALTH & ALOG & AMET
+```
+
+`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다.
+
+## 3. 폴더 구조
+
+```
+src/
+  main.ts                 # 부트스트랩: CORS(관리자 웹 주소), 종료 시 지표 저장
+  instrument.ts           # Sentry 초기화
+  app.module.ts           # 모듈 등록만
+  common/
+    database/             # TypeORM 연결 설정
+    http/                 # 쿼리 검증, 접속 정보(직접/CloudFront 판별)
+    kbo/                  # 팀 코드표, 이닝 계산
+    pagination/           # 목록 응답 { data, total, page, limit, totalPages }
+  database/
+    data-source.ts        # 마이그레이션 CLI용
+    migrations/           # 스키마 변경 이력 (배포 때 자동 실행)
+  modules/                # 2장의 모듈. 각 모듈은 domain / infrastructure / application
+scripts/                  # 서버에서 실행하는 배포·상태 조회·관리자 설정 스크립트
+.github/workflows/        # CI, 배포, Server Status, Admin Setup
+docs/                     # 이 문서, 아키텍처, 배포 문서
+```
+
+## 4. 주요 데이터 흐름
+
+### 4.1 스크래핑 실행
+
+정해진 시각에 스케줄러가 스크래퍼를 부르고, 결과를 각 데이터 모듈에 저장한 뒤 성공·실패를 기록합니다. 운영자의 수동 실행과 백필도 같은 흐름이지만, 서버 안에서 운영 키(`X-Admin-Key`)를 붙여 호출해야 합니다.
+
+```mermaid
+sequenceDiagram
+  participant Cron as ScrapeScheduler<br/>(KST cron)
+  participant Ops as 운영자<br/>(서버 안 curl + X-Admin-Key)
+  participant Svc as ScrapeService
+  participant Src as KBO / 네이버
+  participant Mod as 데이터 모듈 service
+  participant H as scrape-source-health
+  participant DB as Postgres
+
+  alt 자동
+    Cron->>Svc: scrapeGames() 등 (매시 정각, 09시 프리뷰, 18시 로스터)
+  else 수동 · 백필
+    Ops->>Svc: POST /scrape/* (가드 통과 후)
+  end
+  Svc->>Src: 요청 (15초 타임아웃, 요청 사이 딜레이)
+  Src-->>Svc: HTML / JSON
+  Svc->>Mod: upsert / upsertMany
+  Mod->>DB: 저장
+  Svc->>H: log(성공·실패, 소요 시간, 저장 건수)
+  H->>DB: scrape_source_health 한 줄
+```
+
+### 4.2 앱의 조회
+
+앱 요청은 외부 사이트로 나가지 않고 DB에 저장된 데이터만 읽습니다. 순위·팀·기록·경기 요약은 5분 동안 메모리에 캐시합니다. 앱이 쓰는 조회 API는 로그인 없이 열려 있습니다.
+
+```mermaid
+flowchart LR
+  APP["앱"] -- "GET /games · /standings · /teams<br/>/players · /records · /game-summaries …" --> CTRL["Controller"]
+  CTRL --> CACHE{"캐시 있음?"}
+  CACHE -- "예" --> APP
+  CACHE -- "아니오" --> SVC["Service<br/>(조합 모듈은 여러 service 호출)"]
+  SVC --> REPO["Repository"] --> DB[("Postgres")]
+  APP -- "POST /action-logs<br/>(화면 이동 로그 묶음)" --> ALOG["action-log"] --> DB
+```
+
+### 4.3 서버 지표 수집
+
+모든 요청이 끝날 때 미들웨어가 메서드, 라우트 패턴(`/games/:id`), 상태 코드, 걸린 시간, 접속 경로를 메모리에 5분 단위로 더해 둡니다. 1분마다 한 번에 DB에 쓰므로 요청마다 DB를 쓰지 않습니다. 매일 새벽에 오래된 기록을 줄입니다.
+
+```mermaid
+flowchart LR
+  REQ["모든 요청<br/>(OPTIONS 제외)"] --> MW["RequestMetricsMiddleware<br/>응답 끝날 때 기록"]
+  ERR["ErrorMessageInterceptor<br/>예외 메시지 보관"] -.-> MW
+  MW --> COL["RequestMetricsCollector<br/>메모리: 5분 구간 × 라우트 × 상태 × 경로"]
+  COL -- "1분마다 upsert" --> RM[("request_metrics")]
+  COL -- "5xx만" --> EL[("server_error_logs")]
+  RET["매일 04:30 KST"] -- "90일 지난 5분 집계 → 하루 단위" --> RM
+  RET -- "30일 지난 5xx 삭제" --> EL
+```
+
+CloudFront가 붙여 주는 `X-Origin-Verify` 값이 서버 `.env`의 값과 같을 때만 "CloudFront 경유"로 셉니다. 직접 접속하는 쪽이 헤더를 꾸며도 속지 않습니다.
+
+### 4.4 관리자 로그인과 지표 조회
+
+관리자 웹은 로그인해서 받은 토큰을 붙여 `/admin/*`을 부릅니다. 조회 API는 집계 테이블과 스크랩 실행 기록만 읽습니다.
+
+```mermaid
+sequenceDiagram
+  participant W as 관리자 웹
+  participant CF as CloudFront
+  participant A as admin-auth
+  participant M as admin-metrics
+  participant SM as server-metrics
+  participant SH as scrape-source-health
+  participant DB as Postgres
+
+  W->>CF: POST /admin/auth/login {username, password}
+  CF->>A: 그대로 전달
+  A->>A: .env의 아이디·비밀번호 해시와 비교<br/>(같은 IP 10분 5회 실패 시 10분 잠금)
+  A-->>W: accessToken (12시간)
+  W->>CF: GET /admin/server/endpoints 등<br/>Authorization: Bearer 토큰
+  CF->>M: 전달 (가드가 토큰 확인)
+  M->>SM: 기간별 합계·추이·5xx 목록
+  SM->>DB: request_metrics, server_error_logs
+  M->>SH: 소스별 실행 수·실패·소요 시간
+  SH->>DB: scrape_source_health
+  M-->>W: JSON
+```
+
+## 5. 빌드와 배포
+
+PR은 `develop`으로, 릴리스는 `develop`에서 `main`으로 합칩니다. `main`에 합쳐지면 검사를 다시 돌린 뒤 GitHub Actions가 SSH로 서버에서 배포 스크립트를 실행합니다. 서버 접속은 GitHub Actions로만 합니다.
+
+```mermaid
+flowchart LR
+  PR["기능 PR → develop"] --> CI["CI<br/>포맷 → 린트 → 테스트"]
+  REL["릴리스 PR<br/>develop → main"] --> DEPLOY["Deploy 워크플로<br/>CI 재실행"]
+  DEPLOY -- "SSH (러너 IP만 잠깐 허용)" --> SH["scripts/deploy.sh (EC2)"]
+  SH --> S1["사전 점검<br/>백필 중이면 중단"] --> S2["main 가져오기"] --> S3["DB 백업"] --> S4["이미지 빌드<br/>app · migrate"] --> S5["마이그레이션"] --> S6["app 재기동"] --> S7["헬스체크<br/>/games 200"]
+```
+
+| 워크플로 | 언제 | 하는 일 |
+| --- | --- | --- |
+| CI | PR과 `develop`·`main` push | 포맷, 린트, 테스트 |
+| Deploy | `main` push, 수동 | CI 후 서버 배포 (위 그림) |
+| Server Status | 수동 | 서버 상태 읽기 전용 조회 |
+| Admin Setup | 수동 | 관리자 계정·CloudFront 헤더 값을 서버 `.env`에 넣고 app 재기동 |
