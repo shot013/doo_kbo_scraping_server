@@ -3,7 +3,11 @@ import { ScrapeSourceHealth } from '../domain/entities/scrape-source-health.enti
 import {
   LogScrapeAttemptInput,
   SCRAPE_SOURCE_HEALTH_REPOSITORY,
+  ScrapeFailureQuery,
+  ScrapeRange,
   ScrapeSourceHealthFilter,
+  ScrapeSourceSummary,
+  ScrapeTimeseriesRow,
 } from '../domain/repositories/scrape-source-health.repository';
 import type { ScrapeSourceHealthRepository } from '../domain/repositories/scrape-source-health.repository';
 
@@ -22,5 +26,22 @@ export class ScrapeSourceHealthService {
     filter: ScrapeSourceHealthFilter = {},
   ): Promise<ScrapeSourceHealth[]> {
     return this.repository.findAll(filter);
+  }
+
+  summarizeBySource(range: ScrapeRange): Promise<ScrapeSourceSummary[]> {
+    return this.repository.summarizeBySource(range);
+  }
+
+  timeseries(
+    range: ScrapeRange,
+    interval: 'hour' | 'day',
+  ): Promise<ScrapeTimeseriesRow[]> {
+    return this.repository.timeseries(range, interval);
+  }
+
+  findFailures(
+    query: ScrapeFailureQuery,
+  ): Promise<[ScrapeSourceHealth[], number]> {
+    return this.repository.findFailures(query);
   }
 }

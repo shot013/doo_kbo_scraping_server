@@ -45,6 +45,7 @@ chore: bump dependency to latest
 - 병합 전 `npm run format:check`, `npm run lint:check`, `npm run test`가 로컬에서 통과해야 합니다.
   (CI에서도 동일한 순서로 실행됩니다.)
 - 엔드포인트를 추가·변경했다면 같은 PR에서 `README.md`의 `## API 목록`/`## API 호출 플로우`를 갱신합니다.
+- 모듈 추가·삭제, 외부 연결, 데이터 흐름, 배포 절차처럼 구조가 바뀌면 같은 PR에서 [docs/STRUCTURE.md](docs/STRUCTURE.md)(구조도)를 갱신합니다.
 - Squash merge를 기본으로 사용합니다.
 
 ## 코드 작성 규칙

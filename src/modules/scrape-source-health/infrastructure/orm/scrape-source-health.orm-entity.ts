@@ -9,6 +9,7 @@ import { ScrapeStatus } from '../../domain/entities/scrape-source-health.entity'
 
 @Entity('scrape_source_health')
 @Index(['sourceName', 'scrapedAt'])
+@Index('IDX_scrape_source_health_scraped_at', ['scrapedAt'])
 export class ScrapeSourceHealthOrmEntity {
   @PrimaryGeneratedColumn()
   id: number;

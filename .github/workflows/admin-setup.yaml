@@ -1,0 +1,106 @@
+name: Admin Setup
+
+# 관리자 계정(ADMIN_USERNAME, ADMIN_PASSWORD)과 CloudFront 원본 헤더 값(CLOUDFRONT_ORIGIN_SECRET)을
+# GitHub 시크릿에서 읽어 운영 서버 .env에 넣고 app을 다시 띄운다 (scripts/admin-setup.sh).
+# 비밀번호는 러너에서 scrypt 해시로 바꿔 해시만 서버로 보낸다. 값은 로그에 찍지 않는다.
+# app이 잠깐 재기동되므로 사람이 Actions 탭에서 직접 실행한다 (docs/DEPLOY_RUNBOOK.md 9.4).
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: admin-setup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+      EC2_USER: ${{ secrets.EC2_USER || 'ubuntu' }}
+      EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+      EC2_SECURITY_GROUP_ID: ${{ secrets.EC2_SECURITY_GROUP_ID }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: ${{ secrets.AWS_REGION || 'ap-northeast-2' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          for name in EC2_HOST EC2_SSH_KEY EC2_KNOWN_HOSTS EC2_SECURITY_GROUP_ID AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            if [ -n "${!name}" ]; then echo "${name}: set"; else echo "${name}: (empty)"; fi
+          done
+          [ -n "$EC2_HOST" ] && [ -n "$EC2_SSH_KEY" ] || { echo "::error::EC2_HOST/EC2_SSH_KEY 시크릿이 없습니다"; exit 1; }
+
+      - name: Allow SSH from this runner
+        if: env.EC2_SECURITY_GROUP_ID != ''
+        run: |
+          ip=$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')
+          if out=$(aws ec2 authorize-security-group-ingress \
+            --group-id "$EC2_SECURITY_GROUP_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=${ip}/32,Description=github-actions-admin-setup}]" 2>&1); then
+            echo "RUNNER_IP=${ip}" >>"$GITHUB_ENV"
+          elif grep -q 'InvalidPermission.Duplicate' <<<"$out"; then
+            echo "${ip}/32는 이미 허용돼 있어 그대로 둡니다"
+          else
+            echo "$out" >&2
+            exit 1
+          fi
+
+      - name: Set up SSH key
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" >~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$EC2_KNOWN_HOSTS" ]; then
+            # Windows에서 복사한 값의 CRLF를 지운다 (남아 있으면 키를 못 읽어 Host key verification failed).
+            printf '%s\n' "$EC2_KNOWN_HOSTS" | tr -d '\r' >~/.ssh/known_hosts
+          else
+            for _ in 1 2 3 4 5; do
+              ssh-keyscan -T 10 "$EC2_HOST" >~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ] && break
+              sleep 5
+            done
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Apply admin settings
+        env:
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          CLOUDFRONT_ORIGIN_SECRET: ${{ secrets.CLOUDFRONT_ORIGIN_SECRET }}
+        run: |
+          [ -n "$ADMIN_USERNAME" ] && [ -n "$ADMIN_PASSWORD" ] || { echo "::error::ADMIN_USERNAME/ADMIN_PASSWORD 시크릿이 없습니다"; exit 1; }
+          # src/modules/admin-auth/domain/admin-password.ts와 같은 형식
+          hash=$(node -e "const c=require('crypto');const s=c.randomBytes(16).toString('hex');process.stdout.write('scrypt:'+s+':'+c.scryptSync(process.env.ADMIN_PASSWORD,s,64).toString('hex'))")
+          echo "::add-mask::${hash}"
+          {
+            printf 'export ADMIN_USERNAME=%q\n' "$ADMIN_USERNAME"
+            printf 'export ADMIN_PASSWORD_HASH=%q\n' "$hash"
+            printf 'export CLOUDFRONT_ORIGIN_SECRET=%q\n' "$CLOUDFRONT_ORIGIN_SECRET"
+            cat scripts/admin-setup.sh
+          } | ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+            "${EC2_USER}@${EC2_HOST}" 'bash -s'
+
+      - name: Revoke SSH from this runner
+        if: always() && env.RUNNER_IP != ''
+        run: |
+          aws ec2 revoke-security-group-ingress \
+            --group-id "$EC2_SECURITY_GROUP_ID" \
+            --protocol tcp --port 22 --cidr "${RUNNER_IP}/32"
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
