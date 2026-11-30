@@ -10,7 +10,7 @@
 - 승인 없이 해도 되는 작업: 상태 조회, 로그 확인, DB `SELECT`, `GET` 요청 같은 읽기 전용 조회.
 - 서버 로그 시각은 UTC입니다 (KST = UTC+9).
 - 운영 API(`POST /scrape/*`, `GET /action-logs`, `GET /scrape-source-health`)와 `/admin/*`는 잠겨 있습니다. 서버 안에서 호출할 때는 `.env`의 `ADMIN_API_KEY`를 `X-Admin-Key` 헤더로 보냅니다 (7.3). 앱이 쓰는 조회 API와 `POST /action-logs`는 잠그지 않았습니다.
-- 주소: 앱 구버전은 `http://15.164.113.221:3651`(직접), 관리자 웹과 새 버전 앱은 CloudFront 주소(9.5)를 씁니다. 두 길 모두 계속 열어 둡니다.
+- 주소: 앱 구버전은 `http://15.164.113.221:3651`(직접), 관리자 웹과 새 버전 앱은 CloudFront 주소 `https://dd4ur987mn56u.cloudfront.net`(9.5)를 씁니다. 두 길 모두 계속 열어 둡니다.
 - 스케줄: 경기·시즌 기록 수집은 매시 정각 17:00–01:00 KST, 로스터 수집은 매일 18:00 KST.
 
 아래 `gh api` 명령의 `REPO`는 `shot013/doo_kbo_scraping_server`입니다.
@@ -243,4 +243,4 @@ AWS 콘솔 → CloudFront → 배포 생성. **한 번 만든 배포는 지우�
 
 확인 기준: `https://<배포 도메인>/games?limit=1`이 200, 관리자 웹에서 로그인 성공, `/admin/server/endpoints`의 `cloudfrontCount`가 늘어남.
 
-배포 도메인: (생성 후 여기에 적는다)
+배포 도메인: `https://dd4ur987mn56u.cloudfront.net` (2026-11-30 생성, Free 플랜, WAF 기본 보호는 모니터 모드)
