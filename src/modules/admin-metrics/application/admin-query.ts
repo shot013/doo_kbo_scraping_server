@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import type { DbQuerySortBy } from '../../db-metrics/application/db-metrics.service';
 
 export type AdminInterval = 'hour' | 'day';
 
@@ -67,4 +68,32 @@ export function parseAdminPage(
     page: parse('page', page, 1),
     limit: Math.min(parse('limit', limit, 20), ADMIN_MAX_LIMIT),
   };
+}
+
+/** 순위 목록의 개수. 기본 20, 최대 100(넘으면 100으로 줄인다). */
+export function parseAdminLimit(limit: string | undefined): number {
+  return parseAdminPage(undefined, limit).limit;
+}
+
+const DB_SORT_KEYS: readonly DbQuerySortBy[] = [
+  'totalMs',
+  'calls',
+  'avgMs',
+  'maxMs',
+];
+
+export function parseDbSortBy(value: string | undefined): DbQuerySortBy {
+  if (value === undefined || value === '') return 'totalMs';
+  const key = DB_SORT_KEYS.find((k) => k === value);
+  if (key) return key;
+  throw new BadRequestException(
+    `sortBy must be one of: ${DB_SORT_KEYS.join(', ')}`,
+  );
+}
+
+/** Postgres queryid는 부호 있는 bigint라 문자열로 받는다. */
+export function parseDbQueryId(value: string | undefined): string | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (/^-?\d{1,19}$/.test(value)) return value;
+  throw new BadRequestException('queryId must be an integer');
 }
