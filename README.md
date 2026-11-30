@@ -129,10 +129,8 @@ flowchart TD
   EDIT -.->|"수정 후 훅"| FORMAT["format-on-save<br/>prettier 자동 적용"]
   EDIT --> API{"엔드포인트·스케줄이 바뀌었나?"}
   API -- "예" --> DOCS["/api-docs-sync 스킬<br/>README API 목록 · 호출 플로우 갱신"]
-  API -- "아니오" --> MANY
-  DOCS --> MANY{"모듈·스크래퍼·마이그레이션이<br/>걸친 변경인가?"}
-  MANY -- "예" --> REVIEW["nest-reviewer 서브에이전트<br/>계층 규칙 · 스크래퍼 타임아웃/딜레이<br/>· 크론 겹침 · 마이그레이션 down()"]
-  MANY -- "아니오" --> VERIFY
+  API -- "아니오" --> REVIEW
+  DOCS --> REVIEW["nest-reviewer 서브에이전트<br/>src/ 변경 PR마다 규칙표(C·T·S·R)로 판정<br/>차단 0건이 될 때까지 수정"]
   REVIEW --> VERIFY["/verify 스킬<br/>format:check → lint:check → test"]
   VERIFY --> COMMIT["커밋 · push<br/>사용자가 요청했을 때만"]
   COMMIT -.->|"git 명령 전 훅"| GUARD_GIT["guard-git<br/>브랜치명 · Conventional Commits<br/>· main 직접 push 차단"]
@@ -155,10 +153,10 @@ flowchart TD
 | 모듈 조합 | `.claude/rules/architecture.md` (다른 모듈은 exports된 service로) | `players`가 `PlateAppearanceService`를 주입받아 `GET /players/:id`에 `vsBatterStats`를 붙임 — 다른 모듈의 repository 토큰은 쓰지 않음 |
 | 편집 중 | `format-on-save`, `guard-edit` 훅 | 저장할 때마다 prettier 적용, 이미 병합된 마이그레이션은 수정 차단 |
 | API 문서 | `/api-docs-sync` 스킬 | README `GET /players/:id` 설명에 `vsBatterStats`, `## API 목록`에 `/scrape/play-by-play`와 실행 시각 추가 |
-| 리뷰 | `nest-reviewer` 서브에이전트 | 새 모듈·스크래퍼·마이그레이션이 걸려 있어 위임: 계층 규칙, 스크래퍼 타임아웃·딜레이, 크론 겹침, 마이그레이션 `down()` 점검 |
+| 리뷰 | `nest-reviewer` 서브에이전트 | 규칙표로 diff를 판정: 모듈 공개 면(S-02), 스크래퍼 타임아웃·딜레이(R-01·R-02), 파서 픽스처 테스트(R-04), 마이그레이션 `down()`(S-10) 등. 차단 0건이 될 때까지 고침 |
 | 검증 | `/verify` 스킬 | `format:check` → `lint:check` → `test` |
 | 커밋 | `guard-git` 훅, `.claude/rules/git-workflow.md` | `feat(plate-appearances): ...` — scope는 모듈 디렉터리명 |
-| PR | `kit-rules.md` git, PR 템플릿 | `git merge-tree`로 `develop`과 충돌이 없는지 확인 → base `develop`으로 PR, "README API 목록 업데이트" 체크 |
+| PR | `kit-rules.md` git, PR 템플릿 | `git merge-tree`로 `develop`과 충돌이 없는지 확인 → base `develop`으로 PR, "README API 목록 업데이트" 체크, 리뷰 결과 블록을 "리뷰" 절에 붙임 |
 
 ### 규칙을 어디에 두는가
 
@@ -169,7 +167,7 @@ flowchart TD
 | 규칙 | 키트 공통 규칙 `.claude/rules/kit-rules.md` → `CLAUDE.md` → `.claude/rules/*` | 항상 (매 턴) | 계층 import 방향, DI·repository 배치, 예외 변환 위치, 스크래핑 예의, PR·충돌 확인 |
 | 훅 | `.claude/hooks/*` (`.claude/settings.json`에 등록) | 도구 호출 때 자동 | 생성 파일·병합된 마이그레이션 보호, 자동 포맷, git 규약 강제 |
 | 스킬 | `.claude/skills/*` | 관련 작업일 때 | `/add-feature`, `/api-docs-sync`, `/verify` |
-| 서브에이전트 | `.claude/agents/nest-reviewer.md` | 여러 모듈·스크래퍼·마이그레이션 변경 후 | 린터가 못 잡는 아키텍처·스크래퍼 리뷰 |
+| 서브에이전트 | `.claude/agents/nest-reviewer.md` | `src/`를 바꾼 PR을 열기 전마다 | 린터가 못 잡는 아키텍처·스크래퍼 규칙을 규칙 ID·차단/권고로 판정 |
 
 훅·스킬별 자세한 설명은 [docs/CLAUDE_CODE.md](docs/CLAUDE_CODE.md)에 있습니다.
 
