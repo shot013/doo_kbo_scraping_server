@@ -14,6 +14,20 @@ const ONE_DAY_MINUTES = 1440;
 const MAX_QUERY_LENGTH = 10_000;
 const CURRENT_DB_OID = `(SELECT oid FROM pg_database WHERE datname = current_database())`;
 
+/*
+ * 앱 기능이 아닌 쿼리는 지표에서 뺀다: DB 지표 모듈이 자기 테이블을 읽고 쓰는 쿼리,
+ * pg_stat_statements 자체, 시스템 카탈로그 조회(배포 때 pg_dump 백업, 마이그레이션, 확장 점검).
+ * 수집할 때와 조회할 때 같은 조건을 써서, 조건이 생기기 전에 쌓인 행도 화면에 나오지 않게 한다.
+ */
+export function appQueryFilterSql(column: string): string {
+  return `NOT (
+    ${column} ILIKE '%pg_stat_statements%'
+    OR ${column} ~* '\\m(db_queries|db_query_metrics)\\M'
+    OR ${column} ~* '\\m(from|join)\\s+(pg_catalog\\.)?pg_[a-z_]+'
+    OR ${column} ~* '\\m(pg_catalog|information_schema)\\.'
+  )`;
+}
+
 const ON_CONFLICT_SQL = `
   ON CONFLICT (bucket_start, bucket_minutes, query_id)
   DO UPDATE SET
@@ -42,7 +56,6 @@ export class DbMetricsRepositoryImpl implements DbMetricsRepository {
   }
 
   async readAndResetStats(): Promise<DbQueryStat[]> {
-    // 수집 쿼리 자신(pg_stat_statements를 읽고 비우는 문장)은 지표에서 뺀다.
     const rows: Row[] = await this.dataSource.query(
       `SELECT s.queryid::text AS query_id,
               MIN(s.query) AS query,
@@ -54,7 +67,7 @@ export class DbMetricsRepositoryImpl implements DbMetricsRepository {
        WHERE s.dbid = ${CURRENT_DB_OID}
          AND s.queryid IS NOT NULL
          AND s.calls > 0
-         AND s.query NOT ILIKE '%pg_stat_statements%'
+         AND ${appQueryFilterSql('s.query')}
        GROUP BY s.queryid`,
     );
     await this.dataSource.query(
@@ -114,6 +127,7 @@ export class DbMetricsRepositoryImpl implements DbMetricsRepository {
        FROM db_query_metrics m
        JOIN db_queries q ON q.query_id = m.query_id
        WHERE m.bucket_start >= $1 AND m.bucket_start < $2
+         AND ${appQueryFilterSql('q.query')}
        GROUP BY m.query_id, q.query`,
       [range.from, range.to],
     );
@@ -133,17 +147,18 @@ export class DbMetricsRepositoryImpl implements DbMetricsRepository {
   ): Promise<DbQueryAggregate[]> {
     const unit = interval === 'day' ? 'day' : 'hour';
     const params: unknown[] = [range.from, range.to];
-    let where = 'bucket_start >= $1 AND bucket_start < $2';
+    let where = `m.bucket_start >= $1 AND m.bucket_start < $2 AND ${appQueryFilterSql('q.query')}`;
     if (queryId !== undefined) {
       params.push(queryId);
-      where += ` AND query_id = $${params.length}::bigint`;
+      where += ` AND m.query_id = $${params.length}::bigint`;
     }
     const rows: Row[] = await this.dataSource.query(
-      `SELECT (date_trunc('${unit}', bucket_start AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul') AS time,
-              SUM(calls)::bigint AS calls,
-              SUM(total_exec_ms) AS total_ms,
-              MAX(max_exec_ms) AS max_ms
-       FROM db_query_metrics
+      `SELECT (date_trunc('${unit}', m.bucket_start AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul') AS time,
+              SUM(m.calls)::bigint AS calls,
+              SUM(m.total_exec_ms) AS total_ms,
+              MAX(m.max_exec_ms) AS max_ms
+       FROM db_query_metrics m
+       JOIN db_queries q ON q.query_id = m.query_id
        WHERE ${where}
        GROUP BY 1
        ORDER BY 1`,
