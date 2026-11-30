@@ -4,22 +4,19 @@ main() {
 cd ~/doo_kbo_scraping_server || exit 1
 C=(docker compose -f docker-compose.prod.yml)
 
-echo '##### deployed commit'
+echo '##### deployed commit / container start'
 git log --oneline -1
+"${C[@]}" ps --format '{{.Service}} {{.Status}}'
 
-echo '##### (1) KS games 6,7 status'
-"${C[@]}" exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT id, game_date, status, updated_at FROM games WHERE series = '"'"'KOREAN_SERIES'"'"' AND season_year = 2026 ORDER BY game_date;"'
-
-echo '##### (2) postseason / games scrape log lines (last 3h, UTC)'
-"${C[@]}" logs --since 3h --no-color app 2>&1 | grep -E 'Marked unplayed postseason game|postseason|GameScrape|games' | tail -40
-echo -n 'Marked unplayed count: '
-"${C[@]}" logs --since 3h --no-color app 2>&1 | grep -c 'Marked unplayed postseason game'
-
-echo '##### (3) invalid status query'
-for q in 'status=CANCELED' 'status=CANCELLED' 'limit=1'; do
-  printf '%s -> ' "$q"; curl -s -o /tmp/ops_body -w '%{http_code}\n' "http://localhost:3651/games?${q}"; head -c 300 /tmp/ops_body; echo
-done
-rm -f /tmp/ops_body
+L=$("${C[@]}" logs --since 2026-11-29T08:30:00Z --no-color app 2>&1)
+echo '##### roster scrape lines since 2026-11-29 08:30 UTC'
+grep -iE 'roster|player' <<<"$L" | tail -30
+echo '##### target warnings'
+echo -n 'malformed roster row (LG 이정준): '; grep -c 'Skipping malformed roster row (team=LG, name=이정준)' <<<"$L"
+echo -n 'any malformed roster row: '; grep -c 'Skipping malformed roster row' <<<"$L"
+echo -n 'Batch upsert failed for season: '; grep -c 'Batch upsert failed for season' <<<"$L"
+echo '##### all WARN/ERROR since then (dedup by message, top 30)'
+grep -E 'WARN|ERROR' <<<"$L" | sed -E 's/.*(WARN|ERROR)[^[]*//' | sort | uniq -c | sort -rn | head -30
 echo '##### done'
 }
 main </dev/null
