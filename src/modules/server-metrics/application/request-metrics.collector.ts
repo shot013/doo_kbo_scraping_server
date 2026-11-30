@@ -28,12 +28,12 @@ export interface RecordedRequest {
   at: Date;
 }
 
-const BUCKET_MS = 5 * 60 * 1000;
+const BUCKET_MS = 60 * 60 * 1000;
 const MAX_PENDING_ERRORS = 500;
 const MAX_MESSAGE_LENGTH = 1000;
 
 /*
- * 요청마다 DB에 쓰지 않고 메모리에서 5분 구간별로 합산했다가 1분마다 upsert한다.
+ * 요청마다 DB에 쓰지 않고 메모리에서 1시간 구간별로 합산했다가 1분마다 upsert한다.
  * 운영 서버 메모리가 적어 키 수(라우트 × 상태 코드 × 접속 경로)만큼만 쌓이고, 5xx 원본은 상한을 둔다.
  */
 @Injectable()

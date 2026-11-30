@@ -48,7 +48,7 @@
 
 ### 관리자 인증은 의존성 없는 JWT와 운영 키, 지표는 메모리 합산 후 upsert (2026-11-30, KAN-40)
 
-- **결정**: `/admin/*`과 운영 API는 Node `crypto`의 HS256 JWT(계정 1개, scrypt 해시는 `.env`)와 서버 안 호출용 `X-Admin-Key`로 잠근다. 요청 지표는 미들웨어가 메모리에서 5분 구간으로 합산해 1분마다 `request_metrics`에 upsert한다. CloudFront 경유는 원본 헤더 `X-Origin-Verify`의 비밀 값으로만 판별한다.
+- **결정**: `/admin/*`과 운영 API는 Node `crypto`의 HS256 JWT(계정 1개, scrypt 해시는 `.env`)와 서버 안 호출용 `X-Admin-Key`로 잠근다. 요청 지표는 미들웨어가 메모리에서 1시간 구간으로 합산해 (처음엔 5분이었으나 2026-11-30 1시간으로 바꿈: 대시보드 최소 조회 단위가 시간이라 5분 행은 쓰이지 않고 행 수만 12배였다) 1분마다 `request_metrics`에 upsert한다. CloudFront 경유는 원본 헤더 `X-Origin-Verify`의 비밀 값으로만 판별한다.
 - **이유**: 운영 서버 메모리가 1GB이고 스왑을 쓰고 있어 passport/jwt 의존성이나 요청 단위 저장, 별도 수집기를 피했다. 백필은 수 시간 걸려 CloudFront(30초)를 못 거치고 사람 로그인도 할 수 없어 서버 안에서 쓸 고정 키가 필요했다. 3651 직접 접속이 열려 있어 `X-Forwarded-For` 등은 누구나 꾸밀 수 있다.
 - **적용**: 해시 형식은 `scrypt:` 구분자를 쓴다(compose `env_file`이 `$`를 변수로 해석). 관리자 값은 Admin Setup 워크플로로만 넣는다(`docs/DEPLOY_RUNBOOK.md` 9.4).
 

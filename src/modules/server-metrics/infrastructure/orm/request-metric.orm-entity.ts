@@ -1,6 +1,6 @@
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
-/** 요청 지표 집계. bucket_minutes 5 = 5분 구간(90일 보관), 1440 = 하루(KST) 구간. */
+/** 요청 지표 집계. bucket_minutes 60 = 1시간 구간(90일 보관), 1440 = 하루(KST) 구간. */
 @Entity('request_metrics')
 @Index(
   'UQ_request_metrics_bucket',

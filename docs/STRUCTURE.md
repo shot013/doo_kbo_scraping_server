@@ -154,16 +154,16 @@ flowchart LR
 
 ### 4.3 서버 지표 수집
 
-모든 요청이 끝날 때 미들웨어가 메서드, 라우트 패턴(`/games/:id`), 상태 코드, 걸린 시간, 접속 경로를 메모리에 5분 단위로 더해 둡니다. 1분마다 한 번에 DB에 쓰므로 요청마다 DB를 쓰지 않습니다. 매일 새벽에 오래된 기록을 줄입니다.
+모든 요청이 끝날 때 미들웨어가 메서드, 라우트 패턴(`/games/:id`), 상태 코드, 걸린 시간, 접속 경로를 메모리에 1시간 단위로 더해 둡니다. 1분마다 한 번에 DB에 쓰므로 요청마다 DB를 쓰지 않습니다. 매일 새벽에 오래된 기록을 줄입니다.
 
 ```mermaid
 flowchart LR
   REQ["모든 요청<br/>(OPTIONS 제외)"] --> MW["RequestMetricsMiddleware<br/>응답 끝날 때 기록"]
   ERR["ErrorMessageInterceptor<br/>예외 메시지 보관"] -.-> MW
-  MW --> COL["RequestMetricsCollector<br/>메모리: 5분 구간 × 라우트 × 상태 × 경로"]
+  MW --> COL["RequestMetricsCollector<br/>메모리: 1시간 구간 × 라우트 × 상태 × 경로"]
   COL -- "1분마다 upsert" --> RM[("request_metrics")]
   COL -- "5xx만" --> EL[("server_error_logs")]
-  RET["매일 04:30 KST"] -- "90일 지난 5분 집계 → 하루 단위" --> RM
+  RET["매일 04:30 KST"] -- "90일 지난 1시간 집계 → 하루 단위" --> RM
   RET -- "30일 지난 5xx 삭제" --> EL
 ```
 
