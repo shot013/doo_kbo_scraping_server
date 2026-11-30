@@ -381,11 +381,11 @@ npm run test           # 전체 테스트
 | --- | --- | --- | --- |
 | POST | `/admin/auth/login` | body: `username`, `password` | `{ accessToken, tokenType: "Bearer", expiresIn }`(초, 기본 43200). 틀리면 401, 같은 IP에서 10분 안에 5번 틀리면 10분간 429, 계정이 설정되지 않았으면 503 |
 | GET | `/admin/auth/me` | - | `{ username }` |
-| GET | `/admin/overview` | `from`, `to` | `{ from, to, server: { requestCount, serverErrorCount, errorRate, avgMs, p95Ms }, scrape: { runCount, failureCount, successRate }, db: { calls, avgMs, slowestQuery: { queryId, query, maxMs } \| null }, app: { todayUserCount, yesterdayUserCount, errorCount }, recentErrors: [{ source: "server"\|"scrape"\|"app", occurredAt, title, message }] }` (최근 오류 10건, `app`의 오늘·어제는 KST 날짜) |
-| GET | `/admin/server/endpoints` | `from`, `to` | `{ from, to, totals: { requestCount, clientErrorCount, serverErrorCount, errorRate, avgMs, p95Ms, directCount, cloudfrontCount }, items: [{ method, route, requestCount, clientErrorCount, serverErrorCount, errorRate, avgMs, p95Ms, maxMs }] }` (요청 수 내림차순) |
-| GET | `/admin/server/timeseries` | `from`, `to`, `interval`, `method`, `route` | `{ interval, items: [{ time, requestCount, serverErrorCount, avgMs, p95Ms }] }` (`method`·`route` 생략 시 전체) |
-| GET | `/admin/server/status-codes` | `from`, `to`, `interval` | `{ interval, items: [{ time, statusCode, count }] }` |
-| GET | `/admin/server/errors` | `from`, `to`, `page`, `limit` | 5xx 원본 목록 `{ id, occurredAt, method, route, path, statusCode, message, via }` (최신순) |
+| GET | `/admin/overview` | `from`, `to`, `scope` | `{ from, to, scope, server: { requestCount, serverErrorCount, errorRate, avgMs, p95Ms }, scrape: { runCount, failureCount, successRate }, db: { calls, avgMs, slowestQuery: { queryId, query, maxMs } \| null }, app: { todayUserCount, yesterdayUserCount, errorCount }, recentErrors: [{ source: "server"\|"scrape"\|"app", occurredAt, title, message }] }` (최근 오류 10건, `app`의 오늘·어제는 KST 날짜, `server`와 서버 최근 오류는 `scope` 기준) |
+| GET | `/admin/server/endpoints` | `from`, `to`, `scope` | `{ from, to, scope, totals: { requestCount, clientErrorCount, serverErrorCount, errorRate, avgMs, p95Ms, directCount, cloudfrontCount }, items: [{ method, route, category, requestCount, clientErrorCount, serverErrorCount, errorRate, avgMs, p95Ms, maxMs }] }` (요청 수 내림차순) |
+| GET | `/admin/server/timeseries` | `from`, `to`, `interval`, `method`, `route`, `scope` | `{ interval, scope, items: [{ time, requestCount, serverErrorCount, avgMs, p95Ms }] }` (`method`·`route` 생략 시 전체, 앱 외 라우트를 보려면 `scope=all`을 함께 준다) |
+| GET | `/admin/server/status-codes` | `from`, `to`, `interval`, `scope` | `{ interval, scope, items: [{ time, statusCode, count }] }` |
+| GET | `/admin/server/errors` | `from`, `to`, `page`, `limit`, `scope` | 5xx 원본 목록 `{ scope, data: [{ id, occurredAt, method, route, category, path, statusCode, message, via }], total, page, limit, totalPages }` (최신순) |
 | GET | `/admin/scrape/sources` | `from`, `to` | `{ from, to, items: [{ sourceName, runCount, successCount, failureCount, successRate, avgMs, maxMs, itemsScraped, lastRunAt, lastStatus }] }` |
 | GET | `/admin/scrape/timeseries` | `from`, `to`, `interval` | `{ interval, items: [{ time, sourceName, runCount, failureCount, avgMs }] }` |
 | GET | `/admin/scrape/errors` | `from`, `to`, `sourceName`, `page`, `limit` | 스크랩 실패 목록 `{ id, sourceName, scrapedAt, httpStatusCode, errorMessage, targetUrl }` (최신순) |
@@ -401,6 +401,7 @@ npm run test           # 전체 테스트
 | GET | `/admin/db/queries` | `from`, `to`, `sortBy`(`totalMs`\|`calls`\|`avgMs`\|`maxMs`, 기본 `totalMs`), `limit`(기본 20, 최대 100) | `{ from, to, enabled, totals: { queryCount, calls, avgMs, maxMs, totalMs }, items: [{ queryId, query, calls, avgMs, maxMs, totalMs, share }] }` (`sortBy` 내림차순, `totals`는 `limit`과 무관하게 전체) |
 | GET | `/admin/db/timeseries` | `from`, `to`, `interval`, `queryId` | `{ interval, items: [{ time, calls, avgMs, maxMs, totalMs }] }` (`queryId` 생략 시 전체) |
 
+- 서버 지표 조회(`/admin/overview`의 `server`, `/admin/server/*`)의 `scope`: `app`(기본)은 앱 API만, `all`은 모든 요청이고 그 밖의 값은 400입니다. `category`는 `app`(앱) / `app-events`(지표 수집, `POST /app-events`) / `admin`(관리자, `/admin/*`) / `ops`(운영, `/scrape/*`, `/scrape-source-health`) / `unmatched`(없는 주소, `(unmatched)`)이고 `app`만 기본 보기에 들어갑니다. 수집은 범위와 무관하게 모든 요청을 그대로 쌓습니다.
 - `from`/`to`는 ISO 8601. 기본은 최근 24시간, 최대 92일, 형식이 틀리거나 `from >= to`면 400. 응답 시각은 UTC ISO 문자열
 - `interval`은 `hour`\|`day`, 기본은 기간 3일 이하면 `hour` 아니면 `day`. 묶음 경계는 KST
 - 목록은 `{ data, total, page, limit, totalPages }`, `limit` 기본 20·최대 100

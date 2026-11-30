@@ -1,5 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import type { DbQuerySortBy } from '../../db-metrics/application/db-metrics.service';
+import {
+  METRIC_SCOPES,
+  type MetricScope,
+} from '../../server-metrics/domain/request-category';
 
 export type AdminInterval = 'hour' | 'day';
 
@@ -96,4 +100,14 @@ export function parseDbQueryId(value: string | undefined): string | undefined {
   if (value === undefined || value === '') return undefined;
   if (/^-?\d{1,19}$/.test(value)) return value;
   throw new BadRequestException('queryId must be an integer');
+}
+
+/** 서버 지표 조회 범위. 생략하면 앱 API만(`app`). */
+export function parseAdminScope(value: string | undefined): MetricScope {
+  if (value === undefined || value === '') return 'app';
+  const scope = METRIC_SCOPES.find((s) => s === value);
+  if (scope) return scope;
+  throw new BadRequestException(
+    `scope must be one of: ${METRIC_SCOPES.join(', ')}`,
+  );
 }

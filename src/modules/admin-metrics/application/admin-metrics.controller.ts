@@ -5,6 +5,7 @@ import {
   parseAdminInterval,
   parseAdminPage,
   parseAdminRange,
+  parseAdminScope,
 } from './admin-query';
 
 type Q = Record<string, string | undefined>;
@@ -16,12 +17,18 @@ export class AdminMetricsController {
 
   @Get('overview')
   overview(@Query() q: Q) {
-    return this.service.overview(parseAdminRange(q.from, q.to));
+    return this.service.overview(
+      parseAdminRange(q.from, q.to),
+      parseAdminScope(q.scope),
+    );
   }
 
   @Get('server/endpoints')
   serverEndpoints(@Query() q: Q) {
-    return this.service.serverEndpoints(parseAdminRange(q.from, q.to));
+    return this.service.serverEndpoints(
+      parseAdminRange(q.from, q.to),
+      parseAdminScope(q.scope),
+    );
   }
 
   @Get('server/timeseries')
@@ -31,6 +38,7 @@ export class AdminMetricsController {
       range,
       parseAdminInterval(q.interval, range),
       { method: q.method || undefined, route: q.route || undefined },
+      parseAdminScope(q.scope),
     );
   }
 
@@ -40,6 +48,7 @@ export class AdminMetricsController {
     return this.service.serverStatusCodes(
       range,
       parseAdminInterval(q.interval, range),
+      parseAdminScope(q.scope),
     );
   }
 
@@ -50,6 +59,7 @@ export class AdminMetricsController {
       parseAdminRange(q.from, q.to),
       page,
       limit,
+      parseAdminScope(q.scope),
     );
   }
 
