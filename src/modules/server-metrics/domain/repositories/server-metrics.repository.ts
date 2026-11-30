@@ -1,3 +1,5 @@
+import type { MetricScope } from '../request-category';
+
 export const SERVER_METRICS_REPOSITORY = Symbol('SERVER_METRICS_REPOSITORY');
 
 export type RequestVia = 'direct' | 'cloudfront';
@@ -56,6 +58,8 @@ export interface RequestMetricQuery extends MetricRange {
   interval?: TimeInterval;
   method?: string;
   route?: string;
+  /** `app`이면 앱 API만 센다. 생략하면 `all`. */
+  scope?: MetricScope;
 }
 
 export interface ServerMetricsRepository {
@@ -66,6 +70,7 @@ export interface ServerMetricsRepository {
     range: MetricRange,
     skip: number,
     take: number,
+    scope?: MetricScope,
   ): Promise<[ServerErrorLog[], number]>;
   /** `before`보다 오래된 1시간 집계를 하루(KST) 단위로 합친다. 합친 원본 행 수를 돌려준다. */
   rollUpToDaily(before: Date): Promise<number>;

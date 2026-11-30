@@ -2,9 +2,9 @@ import { Injectable, NestMiddleware } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NextFunction, Request, Response } from 'express';
 import { getClientInfo } from '../../../common/http/client-info';
+import { UNMATCHED_ROUTE } from '../domain/request-category';
 import { RequestMetricsCollector } from './request-metrics.collector';
 
-export const UNMATCHED_ROUTE = '(unmatched)';
 export const ERROR_MESSAGE_LOCAL = 'metricsErrorMessage';
 
 /** 응답이 끝날 때 라우트 패턴(`/games/:id`)·상태 코드·소요 시간을 수집기에 넘긴다. */

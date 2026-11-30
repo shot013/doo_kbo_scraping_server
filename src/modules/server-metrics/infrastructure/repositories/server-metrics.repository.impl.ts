@@ -5,6 +5,7 @@ import {
   emptyHistogram,
   LATENCY_BUCKET_COUNT,
 } from '../../domain/latency-histogram';
+import type { MetricScope } from '../../domain/request-category';
 import {
   MetricRange,
   RequestMetricAggregate,
@@ -17,6 +18,11 @@ import {
 } from '../../domain/repositories/server-metrics.repository';
 import { RequestMetricOrmEntity } from '../orm/request-metric.orm-entity';
 import { ServerErrorLogOrmEntity } from '../orm/server-error-log.orm-entity';
+import {
+  appOnlyCondition,
+  namedBinder,
+  positionalBinder,
+} from './app-scope.sql';
 
 const ONE_HOUR_MINUTES = 60;
 const ONE_DAY_MINUTES = 1440;
@@ -113,6 +119,9 @@ export class ServerMetricsRepositoryImpl implements ServerMetricsRepository {
       params.push(query.route);
       where += ` AND route = $${params.length}`;
     }
+    if (query.scope === 'app') {
+      where += ` AND ${appOnlyCondition(positionalBinder(params))}`;
+    }
 
     const keySelect = keys.length > 0 ? `${keys.join(', ')}, ` : '';
     const groupKeys = keys.map((_, i) => String(i + 1));
@@ -183,10 +192,20 @@ export class ServerMetricsRepositoryImpl implements ServerMetricsRepository {
     range: MetricRange,
     skip: number,
     take: number,
+    scope: MetricScope = 'all',
   ): Promise<[ServerErrorLog[], number]> {
-    const [rows, total] = await this.errorRepository
+    const builder = this.errorRepository
       .createQueryBuilder('e')
-      .where('e.occurredAt >= :from AND e.occurredAt < :to', range)
+      .where('e.occurredAt >= :from AND e.occurredAt < :to', range);
+    if (scope === 'app') {
+      const params: Record<string, string> = {};
+      const condition = appOnlyCondition(namedBinder(params), {
+        method: 'e.method',
+        route: 'e.route',
+      });
+      builder.andWhere(condition, params);
+    }
+    const [rows, total] = await builder
       .orderBy('e.occurredAt', 'DESC')
       .addOrderBy('e.id', 'DESC')
       .skip(skip)
