@@ -2,6 +2,18 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    # DB 지표(KAN-41): 쿼리별 호출·실행 시간을 pg_stat_statements로 모은다. 이 설정이 바뀌면
+    # postgres를 다시 띄워야 반영된다(배포 스크립트의 'postgres 설정 반영' 단계). 메모리가 적어 추적 쿼리 수를 작게 둔다.
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.max=500
+      - -c
+      - pg_stat_statements.track=top
+      - -c
+      - pg_stat_statements.track_utility=off
     environment:
       POSTGRES_USER: ${DB_USERNAME}
       POSTGRES_PASSWORD: ${DB_PASSWORD}

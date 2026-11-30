@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 운영 EC2에서 main을 배포한다: pull → DB 백업 → app·migrate 빌드 → 마이그레이션 → app 재기동 → 헬스체크.
+# 운영 EC2에서 main을 배포한다: pull → DB 백업 → app·migrate 빌드 → postgres 설정 반영 → 마이그레이션 → app 재기동 → 헬스체크.
 #
 # GitHub Actions(.github/workflows/deploy.yaml)가 SSH로 이 스크립트를 서버에 흘려보내 실행하고,
 # 수동 배포도 같은 스크립트로 한다:
@@ -72,6 +72,13 @@ main() {
   # migrate도 함께 빌드해야 한다. app만 빌드하면 migrate 이미지가 이전 배포의 것으로 남아
   # 새 마이그레이션을 못 찾고 "No migrations are pending"으로 끝난다.
   "${COMPOSE[@]}" build app migrate
+
+  log 'postgres 설정 반영'
+  # docker-compose.prod.yml의 postgres 설정(command 등)이 바뀌었을 때만 컨테이너를 다시 만든다(DB 재시작,
+  # 수 초간 app의 DB 요청 실패). 바뀌지 않았으면 아무것도 하지 않는다. 뒤의 run migrate가
+  # 의존 서비스를 몰래 다시 만들지 않도록 여기서 명시적으로 처리한다(준비 대기는 migrate의 service_healthy가 한다).
+  # 경기가 없는 시간에 배포한다.
+  "${COMPOSE[@]}" up -d postgres
 
   log '마이그레이션'
   "${COMPOSE[@]}" run --rm migrate

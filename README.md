@@ -100,8 +100,8 @@ src/
     season-stats/  game-preview/  action-log/  scrape-source-health/
     game-events/  game-line-scores/
                             # domain / infrastructure / application 3계층
-    admin-auth/  admin-metrics/  server-metrics/
-                            # 관리자 로그인 · /admin 조회 API · 요청 지표 수집
+    admin-auth/  admin-metrics/  server-metrics/  db-metrics/
+                            # 관리자 로그인 · /admin 조회 API · 요청 지표 · DB 쿼리 지표 수집
     teams/  records/  game-results/  game-summaries/
                             # application만 (다른 모듈 service 조합)
     scrape/                 # 스크래퍼 + 스케줄러, 결과를 각 모듈 service로 저장
@@ -239,7 +239,7 @@ npm run test           # 전체 테스트
 
 프로덕션용 `Dockerfile`/`docker-compose.prod.yml`이 준비되어 있습니다. AWS EC2 프리티어 기준 배포 절차는 [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) 참고.
 
-`main`에 병합되면 GitHub Actions(`.github/workflows/deploy.yaml`)가 CI를 통과한 뒤 `scripts/deploy.sh`로 EC2에 자동 배포합니다(DB 백업 → 빌드 → 마이그레이션 → 재기동 → 헬스체크). 필요한 시크릿은 [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md#8-자동-배포-github-actions) 참고. 배포·검증·롤백·문제 해결 절차는 [docs/DEPLOY_RUNBOOK.md](./docs/DEPLOY_RUNBOOK.md).
+`main`에 병합되면 GitHub Actions(`.github/workflows/deploy.yaml`)가 CI를 통과한 뒤 `scripts/deploy.sh`로 EC2에 자동 배포합니다(DB 백업 → 빌드 → postgres 설정 반영 → 마이그레이션 → 재기동 → 헬스체크). 필요한 시크릿은 [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md#8-자동-배포-github-actions) 참고. 배포·검증·롤백·문제 해결 절차는 [docs/DEPLOY_RUNBOOK.md](./docs/DEPLOY_RUNBOOK.md).
 
 ## API 목록
 
@@ -381,7 +381,7 @@ npm run test           # 전체 테스트
 | --- | --- | --- | --- |
 | POST | `/admin/auth/login` | body: `username`, `password` | `{ accessToken, tokenType: "Bearer", expiresIn }`(초, 기본 43200). 틀리면 401, 같은 IP에서 10분 안에 5번 틀리면 10분간 429, 계정이 설정되지 않았으면 503 |
 | GET | `/admin/auth/me` | - | `{ username }` |
-| GET | `/admin/overview` | `from`, `to` | `{ from, to, server: { requestCount, serverErrorCount, errorRate, avgMs, p95Ms }, scrape: { runCount, failureCount, successRate }, recentErrors: [{ source: "server"\|"scrape", occurredAt, title, message }] }` (최근 오류 10건) |
+| GET | `/admin/overview` | `from`, `to` | `{ from, to, server: { requestCount, serverErrorCount, errorRate, avgMs, p95Ms }, scrape: { runCount, failureCount, successRate }, db: { calls, avgMs, slowestQuery: { queryId, query, maxMs } \| null }, recentErrors: [{ source: "server"\|"scrape", occurredAt, title, message }] }` (최근 오류 10건) |
 | GET | `/admin/server/endpoints` | `from`, `to` | `{ from, to, totals: { requestCount, clientErrorCount, serverErrorCount, errorRate, avgMs, p95Ms, directCount, cloudfrontCount }, items: [{ method, route, requestCount, clientErrorCount, serverErrorCount, errorRate, avgMs, p95Ms, maxMs }] }` (요청 수 내림차순) |
 | GET | `/admin/server/timeseries` | `from`, `to`, `interval`, `method`, `route` | `{ interval, items: [{ time, requestCount, serverErrorCount, avgMs, p95Ms }] }` (`method`·`route` 생략 시 전체) |
 | GET | `/admin/server/status-codes` | `from`, `to`, `interval` | `{ interval, items: [{ time, statusCode, count }] }` |
@@ -389,17 +389,26 @@ npm run test           # 전체 테스트
 | GET | `/admin/scrape/sources` | `from`, `to` | `{ from, to, items: [{ sourceName, runCount, successCount, failureCount, successRate, avgMs, maxMs, itemsScraped, lastRunAt, lastStatus }] }` |
 | GET | `/admin/scrape/timeseries` | `from`, `to`, `interval` | `{ interval, items: [{ time, sourceName, runCount, failureCount, avgMs }] }` |
 | GET | `/admin/scrape/errors` | `from`, `to`, `sourceName`, `page`, `limit` | 스크랩 실패 목록 `{ id, sourceName, scrapedAt, httpStatusCode, errorMessage, targetUrl }` (최신순) |
+| GET | `/admin/db/queries` | `from`, `to`, `sortBy`(`totalMs`\|`calls`\|`avgMs`\|`maxMs`, 기본 `totalMs`), `limit`(기본 20, 최대 100) | `{ from, to, enabled, totals: { queryCount, calls, avgMs, maxMs, totalMs }, items: [{ queryId, query, calls, avgMs, maxMs, totalMs, share }] }` (`sortBy` 내림차순, `totals`는 `limit`과 무관하게 전체) |
+| GET | `/admin/db/timeseries` | `from`, `to`, `interval`, `queryId` | `{ interval, items: [{ time, calls, avgMs, maxMs, totalMs }] }` (`queryId` 생략 시 전체) |
 
 - `from`/`to`는 ISO 8601. 기본은 최근 24시간, 최대 92일, 형식이 틀리거나 `from >= to`면 400. 응답 시각은 UTC ISO 문자열
 - `interval`은 `hour`\|`day`, 기본은 기간 3일 이하면 `hour` 아니면 `day`. 묶음 경계는 KST
 - 목록은 `{ data, total, page, limit, totalPages }`, `limit` 기본 20·최대 100
 - `errorRate`는 5xx / 전체, `successRate`는 성공 / 실행. 데이터가 없으면 `null`. `p95Ms`는 응답 시간 구간 히스토그램(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000ms 상한)으로 구한 근삿값
+- DB: `queryId`는 Postgres queryid(부호 있는 bigint)라 문자열, `query`는 `$1` 자리표시자로 정규화된 SQL(최대 10,000자), `share`는 쿼리 totalMs / 전체 totalMs. `enabled`는 운영 DB에 `pg_stat_statements`가 켜져 있는지. 값은 1시간 단위라 진행 중인 시간은 보이지 않고, `maxMs`는 시간 구간의 실제 최댓값. `sortBy`·`queryId` 형식이 틀리면 400
 - `route`는 `/games/:id` 같은 라우트 패턴이고 매칭되지 않은 요청은 `(unmatched)`. `via`는 `direct`\|`cloudfront`(CloudFront 원본 헤더 `X-Origin-Verify`가 `CLOUDFRONT_ORIGIN_SECRET`과 같을 때만)
 
 ### Server Metrics (`src/modules/server-metrics`, 엔드포인트 없음)
 
 - 모든 요청(OPTIONS 제외)을 미들웨어가 메서드·라우트 패턴·상태 코드·접속 경로별로 메모리에서 1시간 구간에 합산하고 1분마다 `request_metrics`에 upsert. 5xx는 경로와 예외 메시지를 `server_error_logs`에 따로 저장(1분에 최대 500건). 앱 종료 시 남은 값을 씀
 - 매일 04:30 KST: 90일 지난 1시간 집계를 하루(KST) 단위로 합치고, 30일 지난 5xx 원본을 지움
+
+### DB Metrics (`src/modules/db-metrics`, 엔드포인트 없음)
+
+- 매시 정각 KST: `pg_stat_statements`(현재 DB, 최상위 쿼리, 수집 쿼리 자신 제외)를 읽어 직전 1시간 구간으로 `db_query_metrics`에 저장하고 통계를 비움(`pg_stat_statements_reset`). SQL 문장은 `db_queries`에 queryid별 한 줄. 확장이 로드되지 않았으면 건너뜀
+- 매일 04:40 KST: 30일 지난 1시간 집계를 하루(KST) 단위로 합침
+- 설정과 배포 시 DB 재시작은 [런북 9.6](./docs/DEPLOY_RUNBOOK.md#96-db-지표-pg_stat_statements)
 
 ### Example (`src/modules/example`, 템플릿 전용)
 
