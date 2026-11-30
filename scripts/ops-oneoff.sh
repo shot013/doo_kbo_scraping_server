@@ -1,42 +1,29 @@
 #!/usr/bin/env bash
-# One-off read-only diagnostics (not for merge). KAN-72 admin server scope check after deploy: GET only, no data is written.
+# One-off read-only diagnostics (not for merge): KAN-41 app-query filter check after release #120.
 main() {
 cd ~/doo_kbo_scraping_server || exit 1
+C=(docker compose -f docker-compose.prod.yml)
 KEY=$(grep '^ADMIN_API_KEY=' .env | cut -d= -f2- | tr -d "'\"")
-B=http://localhost:3651
-G() { curl -s -H "X-Admin-Key: $KEY" "$B$1"; }
+B='http://localhost:3651'
 
-echo '##### deployed commit'
+echo '##### deployed commit / containers'
 git log --oneline -1
-for range in '' 'from=2026-11-23T15:00:00Z&to=2026-11-30T15:00:00Z'; do
-  echo "##### range: ${range:-default 24h}"
-  G "/admin/server/endpoints?scope=app&$range" > /tmp/k72_app.json
-  G "/admin/server/endpoints?scope=all&$range" > /tmp/k72_all.json
-  G "/admin/server/endpoints?$range" > /tmp/k72_def.json
-  G "/admin/overview?$range" > /tmp/k72_ov.json
-  G "/admin/server/errors?scope=app&$range" > /tmp/k72_err_app.json
-  G "/admin/server/errors?scope=all&$range" > /tmp/k72_err_all.json
-  G "/admin/server/status-codes?$range" > /tmp/k72_sc.json
-  python3 - <<'PY'
-import json, collections
-L = lambda n: json.load(open(f'/tmp/k72_{n}.json'))
-app, all_, de, ov = L('app'), L('all'), L('def'), L('ov')
-ea, el, sc = L('err_app'), L('err_all'), L('sc')
-print('app   scope', app.get('scope'), 'total', app['totals']['requestCount'], 'rows', len(app['items']), 'non-app rows', sum(1 for i in app['items'] if i['category'] != 'app'))
-print('def   scope', de.get('scope'), 'total', de['totals']['requestCount'])
-print('all   scope', all_.get('scope'), 'total', all_['totals']['requestCount'], 'rows', len(all_['items']))
-c = collections.Counter()
-for i in all_['items']:
-    c[i['category']] += i['requestCount']
-print('all by category', dict(c))
-print('overview scope', ov.get('scope'), 'server.requestCount', ov['server']['requestCount'], 'equals app total:', ov['server']['requestCount'] == app['totals']['requestCount'])
-print('errors app total', ea['total'], 'all total', el['total'], 'app categories', sorted({d['category'] for d in ea['data']}))
-print('status-codes scope', sc.get('scope'), 'codes', sorted({i['statusCode'] for i in sc['items']}))
-print('top app rows', [(i['method'], i['route'], i['requestCount']) for i in app['items'][:6]])
-PY
-done
-echo -n 'invalid scope: '; curl -s -o /dev/null -w '%{http_code}\n' -H "X-Admin-Key: $KEY" "$B/admin/server/endpoints?scope=admin"
-rm -f /tmp/k72_*.json
+"${C[@]}" ps --format '{{.Service}} {{.Status}}'
+
+echo '##### /admin/db/queries?limit=100 (queries containing filtered words)'
+BODY=$(curl -s -H "X-Admin-Key: $KEY" "$B/admin/db/queries?limit=100")
+echo "$BODY" | cut -c1-300
+echo
+echo -n 'item count: '; echo "$BODY" | grep -o '"queryId"' | wc -l
+echo -n 'noise matches (db_queries|db_query_metrics|pg_catalog|pg_stat|information_schema): '
+echo "$BODY" | grep -oiE 'db_query_metrics|db_queries|pg_catalog|pg_stat_statements|information_schema' | sort | uniq -c
+echo
+echo '##### top 5 query texts'
+echo "$BODY" | grep -oE '"query":"[^"]{0,120}' | head -5
+echo -n 'timeseries: '; curl -s -o /dev/null -w '%{http_code}\n' -H "X-Admin-Key: $KEY" "$B/admin/db/timeseries"
+echo -n 'overview: '; curl -s -o /dev/null -w '%{http_code}\n' -H "X-Admin-Key: $KEY" "$B/admin/overview"
+echo '##### app log warn/error since deploy'
+"${C[@]}" logs --since 15m --no-color app 2>&1 | sed -E 's/\x1b\[[0-9;]*m//g' | grep -E 'DbMetrics|WARN|ERROR' | tail -10
 echo '##### done'
 }
 main </dev/null
