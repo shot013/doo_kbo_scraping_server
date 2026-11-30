@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-off read-only diagnostics (not for merge): KAN-41 app-query filter check after release #120.
+# One-off read-only diagnostics (not for merge): KAN-41 app-query filter check after release #120 (noise context).
 main() {
 cd ~/doo_kbo_scraping_server || exit 1
 C=(docker compose -f docker-compose.prod.yml)
@@ -18,6 +18,8 @@ echo -n 'item count: '; echo "$BODY" | grep -o '"queryId"' | wc -l
 echo -n 'noise matches (db_queries|db_query_metrics|pg_catalog|pg_stat|information_schema): '
 echo "$BODY" | grep -oiE 'db_query_metrics|db_queries|pg_catalog|pg_stat_statements|information_schema' | sort | uniq -c
 echo
+echo '##### context of noise matches'
+echo "$BODY" | grep -oiE '.{0,250}(db_query_metrics|information_schema).{0,150}'
 echo '##### top 5 query texts'
 echo "$BODY" | grep -oE '"query":"[^"]{0,120}' | head -5
 echo -n 'timeseries: '; curl -s -o /dev/null -w '%{http_code}\n' -H "X-Admin-Key: $KEY" "$B/admin/db/timeseries"
