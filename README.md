@@ -398,8 +398,8 @@ npm run test           # 전체 테스트
 
 ### Server Metrics (`src/modules/server-metrics`, 엔드포인트 없음)
 
-- 모든 요청(OPTIONS 제외)을 미들웨어가 메서드·라우트 패턴·상태 코드·접속 경로별로 메모리에서 5분 구간에 합산하고 1분마다 `request_metrics`에 upsert. 5xx는 경로와 예외 메시지를 `server_error_logs`에 따로 저장(1분에 최대 500건). 앱 종료 시 남은 값을 씀
-- 매일 04:30 KST: 90일 지난 5분 집계를 하루(KST) 단위로 합치고, 30일 지난 5xx 원본을 지움
+- 모든 요청(OPTIONS 제외)을 미들웨어가 메서드·라우트 패턴·상태 코드·접속 경로별로 메모리에서 1시간 구간에 합산하고 1분마다 `request_metrics`에 upsert. 5xx는 경로와 예외 메시지를 `server_error_logs`에 따로 저장(1분에 최대 500건). 앱 종료 시 남은 값을 씀
+- 매일 04:30 KST: 90일 지난 1시간 집계를 하루(KST) 단위로 합치고, 30일 지난 5xx 원본을 지움
 
 ### Example (`src/modules/example`, 템플릿 전용)
 
