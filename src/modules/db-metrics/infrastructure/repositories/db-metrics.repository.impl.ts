@@ -1,0 +1,183 @@
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
+import {
+  DbMetricRange,
+  DbMetricsRepository,
+  DbQueryAggregate,
+  DbQueryStat,
+  DbTimeInterval,
+} from '../../domain/repositories/db-metrics.repository';
+
+const ONE_HOUR_MINUTES = 60;
+const ONE_DAY_MINUTES = 1440;
+const MAX_QUERY_LENGTH = 10_000;
+const CURRENT_DB_OID = `(SELECT oid FROM pg_database WHERE datname = current_database())`;
+
+const ON_CONFLICT_SQL = `
+  ON CONFLICT (bucket_start, bucket_minutes, query_id)
+  DO UPDATE SET
+    calls = db_query_metrics.calls + EXCLUDED.calls,
+    total_exec_ms = db_query_metrics.total_exec_ms + EXCLUDED.total_exec_ms,
+    max_exec_ms = GREATEST(db_query_metrics.max_exec_ms, EXCLUDED.max_exec_ms),
+    row_count = db_query_metrics.row_count + EXCLUDED.row_count`;
+
+type Row = Record<string, string | number | Date | boolean | null>;
+
+function num(value: Row[string] | undefined): number {
+  if (value === null || value === undefined) return 0;
+  return Number(value);
+}
+
+@Injectable()
+export class DbMetricsRepositoryImpl implements DbMetricsRepository {
+  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  async isEnabled(): Promise<boolean> {
+    const rows: Row[] = await this.dataSource.query(
+      `SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')
+         AND current_setting('shared_preload_libraries') LIKE '%pg_stat_statements%' AS enabled`,
+    );
+    return rows[0]?.enabled === true;
+  }
+
+  async readAndResetStats(): Promise<DbQueryStat[]> {
+    // 수집 쿼리 자신(pg_stat_statements를 읽고 비우는 문장)은 지표에서 뺀다.
+    const rows: Row[] = await this.dataSource.query(
+      `SELECT s.queryid::text AS query_id,
+              MIN(s.query) AS query,
+              SUM(s.calls)::bigint AS calls,
+              SUM(s.total_exec_time) AS total_ms,
+              MAX(s.max_exec_time) AS max_ms,
+              SUM(s.rows)::bigint AS row_count
+       FROM pg_stat_statements s
+       WHERE s.dbid = ${CURRENT_DB_OID}
+         AND s.queryid IS NOT NULL
+         AND s.calls > 0
+         AND s.query NOT ILIKE '%pg_stat_statements%'
+       GROUP BY s.queryid`,
+    );
+    await this.dataSource.query(
+      `SELECT pg_stat_statements_reset(0, ${CURRENT_DB_OID}, 0)`,
+    );
+    return rows.map((row) => ({
+      queryId: String(row.query_id),
+      query: String(row.query ?? '').slice(0, MAX_QUERY_LENGTH),
+      calls: num(row.calls),
+      totalMs: num(row.total_ms),
+      maxMs: num(row.max_ms),
+      rows: num(row.row_count),
+    }));
+  }
+
+  async saveHour(bucketStart: Date, stats: DbQueryStat[]): Promise<void> {
+    if (stats.length === 0) return;
+    // 행 수와 무관하게 SQL 모양이 하나가 되도록 배열로 넘긴다. VALUES를 행 수만큼 늘이면
+    // pg_stat_statements에 행 수마다 다른 쿼리로 잡혀 추적 칸(500개)을 차지한다.
+    const ids = stats.map((s) => s.queryId);
+    await this.dataSource.transaction(async (manager) => {
+      await manager.query(
+        `INSERT INTO db_queries (query_id, query, first_seen_at, last_seen_at)
+         SELECT u.query_id, u.query, $1, $1
+         FROM unnest($2::bigint[], $3::text[]) AS u(query_id, query)
+         ON CONFLICT (query_id) DO UPDATE SET
+           query = EXCLUDED.query,
+           last_seen_at = GREATEST(db_queries.last_seen_at, EXCLUDED.last_seen_at)`,
+        [bucketStart, ids, stats.map((s) => s.query)],
+      );
+      await manager.query(
+        `INSERT INTO db_query_metrics
+           (bucket_start, bucket_minutes, query_id, calls, total_exec_ms, max_exec_ms, row_count)
+         SELECT $1, ${ONE_HOUR_MINUTES}, u.query_id, u.calls, u.total_ms, u.max_ms, u.row_count
+         FROM unnest($2::bigint[], $3::bigint[], $4::float8[], $5::float8[], $6::bigint[])
+           AS u(query_id, calls, total_ms, max_ms, row_count)
+         ${ON_CONFLICT_SQL}`,
+        [
+          bucketStart,
+          ids,
+          stats.map((s) => s.calls),
+          stats.map((s) => s.totalMs),
+          stats.map((s) => s.maxMs),
+          stats.map((s) => s.rows),
+        ],
+      );
+    });
+  }
+
+  async aggregateByQuery(range: DbMetricRange): Promise<DbQueryAggregate[]> {
+    const rows: Row[] = await this.dataSource.query(
+      `SELECT m.query_id::text AS query_id,
+              q.query,
+              SUM(m.calls)::bigint AS calls,
+              SUM(m.total_exec_ms) AS total_ms,
+              MAX(m.max_exec_ms) AS max_ms
+       FROM db_query_metrics m
+       JOIN db_queries q ON q.query_id = m.query_id
+       WHERE m.bucket_start >= $1 AND m.bucket_start < $2
+       GROUP BY m.query_id, q.query`,
+      [range.from, range.to],
+    );
+    return rows.map((row) => ({
+      queryId: String(row.query_id),
+      query: String(row.query ?? ''),
+      calls: num(row.calls),
+      totalMs: num(row.total_ms),
+      maxMs: row.max_ms === null ? null : num(row.max_ms),
+    }));
+  }
+
+  async aggregateByTime(
+    range: DbMetricRange,
+    interval: DbTimeInterval,
+    queryId?: string,
+  ): Promise<DbQueryAggregate[]> {
+    const unit = interval === 'day' ? 'day' : 'hour';
+    const params: unknown[] = [range.from, range.to];
+    let where = 'bucket_start >= $1 AND bucket_start < $2';
+    if (queryId !== undefined) {
+      params.push(queryId);
+      where += ` AND query_id = $${params.length}::bigint`;
+    }
+    const rows: Row[] = await this.dataSource.query(
+      `SELECT (date_trunc('${unit}', bucket_start AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul') AS time,
+              SUM(calls)::bigint AS calls,
+              SUM(total_exec_ms) AS total_ms,
+              MAX(max_exec_ms) AS max_ms
+       FROM db_query_metrics
+       WHERE ${where}
+       GROUP BY 1
+       ORDER BY 1`,
+      params,
+    );
+    return rows.map((row) => ({
+      time: new Date(row.time as Date),
+      calls: num(row.calls),
+      totalMs: num(row.total_ms),
+      maxMs: row.max_ms === null ? null : num(row.max_ms),
+    }));
+  }
+
+  async rollUpToDaily(before: Date): Promise<number> {
+    const day = `(date_trunc('day', bucket_start AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul')`;
+    const rows: Row[] = await this.dataSource.query(
+      `WITH old AS (
+         DELETE FROM db_query_metrics
+         WHERE bucket_minutes = ${ONE_HOUR_MINUTES} AND bucket_start < $1
+         RETURNING bucket_start, query_id, calls, total_exec_ms, max_exec_ms, row_count
+       ),
+       ins AS (
+         INSERT INTO db_query_metrics
+           (bucket_start, bucket_minutes, query_id, calls, total_exec_ms, max_exec_ms, row_count)
+         SELECT ${day}, ${ONE_DAY_MINUTES}, query_id,
+                SUM(calls), SUM(total_exec_ms), MAX(max_exec_ms), SUM(row_count)
+         FROM old
+         GROUP BY 1, 3
+         ${ON_CONFLICT_SQL}
+         RETURNING 1
+       )
+       SELECT (SELECT COUNT(*) FROM old)::int AS n, (SELECT COUNT(*) FROM ins)::int AS inserted`,
+      [before],
+    );
+    return num(rows[0]?.n);
+  }
+}

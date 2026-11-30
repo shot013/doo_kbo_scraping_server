@@ -3,13 +3,15 @@ import {
   buildPaginatedResult,
   PaginatedResult,
 } from '../../../common/pagination/pagination';
+import { AppMetricsService } from '../../app-metrics/application/app-metrics.service';
+import { DbMetricsService } from '../../db-metrics/application/db-metrics.service';
 import { ScrapeSourceHealth } from '../../scrape-source-health/domain/entities/scrape-source-health.entity';
 import { ScrapeSourceHealthService } from '../../scrape-source-health/application/scrape-source-health.service';
 import { ServerMetricsService } from '../../server-metrics/application/server-metrics.service';
 import { AdminInterval, AdminRange } from './admin-query';
 
 export interface RecentError {
-  source: 'server' | 'scrape';
+  source: 'server' | 'scrape' | 'app';
   occurredAt: string;
   title: string;
   message: string | null;
@@ -37,25 +39,31 @@ function toScrapeError(row: ScrapeSourceHealth): ScrapeErrorItem {
   };
 }
 
-/** 관리자 화면용 조회. 서버 지표와 스크래핑 기록 모듈의 service만 조합한다. */
+/** 관리자 화면용 조회. 서버 지표, 스크래핑 기록, DB 지표, 앱 지표 모듈의 service만 조합한다. */
 @Injectable()
 export class AdminMetricsService {
   constructor(
     private readonly serverMetrics: ServerMetricsService,
     private readonly scrapeHealth: ScrapeSourceHealthService,
+    private readonly dbMetrics: DbMetricsService,
+    private readonly appMetrics: AppMetricsService,
   ) {}
 
   async overview(range: AdminRange) {
-    const [server, sources, serverErrors, scrapeErrors] = await Promise.all([
-      this.serverMetrics.totals(range),
-      this.scrapeHealth.summarizeBySource(range),
-      this.serverMetrics.errors(range, 1, RECENT_ERROR_COUNT),
-      this.scrapeHealth.findFailures({
-        ...range,
-        skip: 0,
-        take: RECENT_ERROR_COUNT,
-      }),
-    ]);
+    const [server, sources, serverErrors, scrapeErrors, db, app, appErrors] =
+      await Promise.all([
+        this.serverMetrics.totals(range),
+        this.scrapeHealth.summarizeBySource(range),
+        this.serverMetrics.errors(range, 1, RECENT_ERROR_COUNT),
+        this.scrapeHealth.findFailures({
+          ...range,
+          skip: 0,
+          take: RECENT_ERROR_COUNT,
+        }),
+        this.dbMetrics.overview(range),
+        this.appMetrics.overview(range),
+        this.appMetrics.recentErrors(range, RECENT_ERROR_COUNT),
+      ]);
 
     const runCount = sources.reduce((sum, s) => sum + s.runCount, 0);
     const failureCount = sources.reduce((sum, s) => sum + s.failureCount, 0);
@@ -72,6 +80,12 @@ export class AdminMetricsService {
         occurredAt: e.scrapedAt.toISOString(),
         title: e.sourceName,
         message: e.errorMessage,
+      })),
+      ...appErrors.map((e) => ({
+        source: 'app' as const,
+        occurredAt: e.occurredAt,
+        title: e.route ? `${e.name} · ${e.route}` : e.name,
+        message: e.message,
       })),
     ]
       .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
@@ -92,6 +106,8 @@ export class AdminMetricsService {
         failureCount,
         successRate: runCount > 0 ? (runCount - failureCount) / runCount : null,
       },
+      db,
+      app,
       recentErrors,
     };
   }

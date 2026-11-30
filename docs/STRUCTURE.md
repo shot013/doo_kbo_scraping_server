@@ -61,7 +61,6 @@ flowchart TB
     EVENTS["game-events"]
     LINE["game-line-scores"]
     HEALTH["scrape-source-health<br/>스크랩 실행 기록"]
-    ALOG["action-log<br/>앱 행동 로그"]
   end
 
   subgraph Combine["조합 (테이블 없음)"]
@@ -74,6 +73,8 @@ flowchart TB
   subgraph Admin["관리자"]
     AUTH["admin-auth<br/>로그인 · 가드"]
     METRICS["server-metrics<br/>요청 지표 수집"]
+    APPM["app-metrics<br/>앱 지표 수집 POST /app-events"]
+    DBM["db-metrics<br/>DB 쿼리 지표 수집"]
     AMET["admin-metrics<br/>/admin 조회 API"]
   end
 
@@ -83,11 +84,11 @@ flowchart TB
   RECORDS --> SEASON & PLAYERS
   RESULTS --> GAME & STATS
   SUMMARY --> GAME & STATS & EVENTS & LINE
-  AMET --> METRICS & HEALTH
-  AUTH -.->|"가드"| SCRAPE & HEALTH & ALOG & AMET
+  AMET --> METRICS & HEALTH & DBM & APPM
+  AUTH -.->|"가드"| SCRAPE & HEALTH & AMET
 ```
 
-`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다.
+`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다. `app-metrics`는 앱이 보내는 이벤트를 받는 공개 API 하나만 있고, 조회는 `admin-metrics`가 맡습니다.
 
 ## 3. 폴더 구조
 
@@ -150,29 +151,47 @@ flowchart LR
   CACHE -- "예" --> APP
   CACHE -- "아니오" --> SVC["Service<br/>(조합 모듈은 여러 service 호출)"]
   SVC --> REPO["Repository"] --> DB[("Postgres")]
-  APP -- "POST /action-logs<br/>(화면 이동 로그 묶음)" --> ALOG["action-log"] --> DB
 ```
 
 ### 4.3 서버 지표 수집
 
-모든 요청이 끝날 때 미들웨어가 메서드, 라우트 패턴(`/games/:id`), 상태 코드, 걸린 시간, 접속 경로를 메모리에 5분 단위로 더해 둡니다. 1분마다 한 번에 DB에 쓰므로 요청마다 DB를 쓰지 않습니다. 매일 새벽에 오래된 기록을 줄입니다.
+모든 요청이 끝날 때 미들웨어가 메서드, 라우트 패턴(`/games/:id`), 상태 코드, 걸린 시간, 접속 경로를 메모리에 1시간 단위로 더해 둡니다. 1분마다 한 번에 DB에 쓰므로 요청마다 DB를 쓰지 않습니다. 매일 새벽에 오래된 기록을 줄입니다.
 
 ```mermaid
 flowchart LR
   REQ["모든 요청<br/>(OPTIONS 제외)"] --> MW["RequestMetricsMiddleware<br/>응답 끝날 때 기록"]
   ERR["ErrorMessageInterceptor<br/>예외 메시지 보관"] -.-> MW
-  MW --> COL["RequestMetricsCollector<br/>메모리: 5분 구간 × 라우트 × 상태 × 경로"]
+  MW --> COL["RequestMetricsCollector<br/>메모리: 1시간 구간 × 라우트 × 상태 × 경로"]
   COL -- "1분마다 upsert" --> RM[("request_metrics")]
   COL -- "5xx만" --> EL[("server_error_logs")]
-  RET["매일 04:30 KST"] -- "90일 지난 5분 집계 → 하루 단위" --> RM
+  RET["매일 04:30 KST"] -- "90일 지난 1시간 집계 → 하루 단위" --> RM
   RET -- "30일 지난 5xx 삭제" --> EL
 ```
 
 CloudFront가 붙여 주는 `X-Origin-Verify` 값이 서버 `.env`의 값과 같을 때만 "CloudFront 경유"로 셉니다. 직접 접속하는 쪽이 헤더를 꾸며도 속지 않습니다.
 
-### 4.4 관리자 로그인과 지표 조회
+### 4.4 앱 지표 수집
 
-관리자 웹은 로그인해서 받은 토큰을 붙여 `/admin/*`을 부릅니다. 조회 API는 집계 테이블과 스크랩 실행 기록만 읽습니다.
+새 버전 앱은 시작, 화면 진입, 버튼 같은 액션, 오류를 기기에 모았다가 묶어서(최대 100개) CloudFront를 거쳐 보냅니다. 서버는 이벤트를 하나씩 검사해 틀린 것만 빼고 저장하고, 같은 이벤트가 다시 와도(`eventId`) 한 번만 셉니다. 원본은 90일 두고, 화면에 보일 숫자는 메모리에서 1시간 단위로 더해 1분마다 집계 테이블에 씁니다. 사용자 수는 앱이 처음 실행될 때 만든 임의 ID(`installId`)로 세고, 개인 정보는 받지 않습니다.
+
+```mermaid
+flowchart LR
+  APP["새 버전 앱"] -- "POST /app-events<br/>{events: [...]}" --> CF["CloudFront"] --> CTRL["AppEventsController<br/>IP 1분 120회 · 설치 1분 20회 제한"]
+  CTRL --> SVC["AppEventsService<br/>이벤트별 형식 검사"]
+  SVC -- "eventId가 처음인 것만" --> EV[("app_events<br/>원본 90일")]
+  SVC -- "새로 저장된 이벤트" --> COL["AppMetricsCollector<br/>메모리: 1시간 × 종류 × 이름 × 화면 × 버전"]
+  COL -- "1분마다 upsert" --> AM[("app_event_metrics")]
+  COL -- "날짜별 설치" --> DI[("app_daily_installs<br/>계속 보관")]
+  RET["매일 04:40 KST"] -- "90일 지난 1시간 집계 → 하루 단위" --> AM
+  RET -- "90일 지난 원본 삭제" --> EV
+  CTRL -. "202 {accepted, duplicated, rejected}" .-> APP
+```
+
+앱은 2xx를 받으면 묶음을 지우고, 429·5xx·네트워크 오류면 나중에 다시 보내며, 그 밖의 4xx면 버립니다.
+
+### 4.5 관리자 로그인과 지표 조회
+
+관리자 웹은 로그인해서 받은 토큰을 붙여 `/admin/*`을 부릅니다. 조회 API는 집계 테이블과 스크랩 실행 기록을 읽고, 앱 화면의 사용자 수와 오류 목록만 앱 이벤트 원본과 날짜별 설치에서 셉니다.
 
 ```mermaid
 sequenceDiagram
@@ -182,6 +201,7 @@ sequenceDiagram
   participant M as admin-metrics
   participant SM as server-metrics
   participant SH as scrape-source-health
+  participant AP as app-metrics
   participant DB as Postgres
 
   W->>CF: POST /admin/auth/login {username, password}
@@ -194,8 +214,27 @@ sequenceDiagram
   SM->>DB: request_metrics, server_error_logs
   M->>SH: 소스별 실행 수·실패·소요 시간
   SH->>DB: scrape_source_health
+  M->>AP: /admin/app/* 순위·추이·사용자 수·오류
+  AP->>DB: app_event_metrics, app_daily_installs, app_events
+  M->>DBM: 쿼리별 호출·실행 시간 (GET /admin/db/*)
+  DBM->>DB: db_query_metrics, db_queries
   M-->>W: JSON
 ```
+
+### 4.6 DB 쿼리 지표 수집
+
+Postgres가 쿼리 모양별(값을 `$1`로 바꾼 SQL)로 호출 수와 실행 시간을 스스로 세게 하고(`pg_stat_statements`), 서버가 매시 정각에 그 값을 읽어 직전 1시간 몫으로 저장한 뒤 셈을 0으로 되돌립니다. 그래서 한 시간에 쿼리마다 한 줄만 쌓이고, 그 시간의 최대 실행 시간도 정확히 남습니다. 같은 SQL 문장은 따로 한 번만 저장합니다.
+
+```mermaid
+flowchart LR
+  APPQ["앱 조회 · 스크래핑 · 지표 저장이<br/>실행한 모든 쿼리"] --> PSS[("pg_stat_statements<br/>Postgres 안의 쿼리별 합계<br/>최대 500종")]
+  CRON["DbMetricsCollector<br/>매시 정각 KST"] -- "읽기 → 비우기" --> PSS
+  CRON -- "직전 1시간 구간" --> QM[("db_query_metrics<br/>시간 × 쿼리")]
+  CRON -- "SQL 문장" --> DQ[("db_queries")]
+  RET2["매일 04:40 KST"] -- "30일 지난 1시간 집계 → 하루 단위" --> QM
+```
+
+`pg_stat_statements`는 Postgres가 켤 때만 불러오는 확장이라, 설정을 처음 넣는 배포에서 DB가 한 번 재시작됩니다(5장의 "postgres 설정 반영"). 설정이 없으면 수집만 건너뛰고 앱은 그대로 동작합니다.
 
 ## 5. 빌드와 배포
 
@@ -206,7 +245,7 @@ flowchart LR
   PR["기능 PR → develop"] --> CI["CI<br/>포맷 → 린트 → 테스트"]
   REL["릴리스 PR<br/>develop → main"] --> DEPLOY["Deploy 워크플로<br/>CI 재실행"]
   DEPLOY -- "SSH (러너 IP만 잠깐 허용)" --> SH["scripts/deploy.sh (EC2)"]
-  SH --> S1["사전 점검<br/>백필 중이면 중단"] --> S2["main 가져오기"] --> S3["DB 백업"] --> S4["이미지 빌드<br/>app · migrate"] --> S5["마이그레이션"] --> S6["app 재기동"] --> S7["헬스체크<br/>/games 200"]
+  SH --> S1["사전 점검<br/>백필 중이면 중단"] --> S2["main 가져오기"] --> S3["DB 백업"] --> S4["이미지 빌드<br/>app · migrate"] --> S4B["postgres 설정 반영<br/>바뀐 경우만 DB 재시작"] --> S5["마이그레이션"] --> S6["app 재기동"] --> S7["헬스체크<br/>/games 200"]
 ```
 
 | 워크플로 | 언제 | 하는 일 |

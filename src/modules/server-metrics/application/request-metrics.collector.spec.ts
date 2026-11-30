@@ -32,7 +32,7 @@ const base: RecordedRequest = {
 };
 
 describe('RequestMetricsCollector', () => {
-  it('sums requests of the same 5-minute bucket and key', async () => {
+  it('sums requests of the same hourly bucket and key', async () => {
     const repo = repoMock();
     const collector = new RequestMetricsCollector(
       repo as unknown as ServerMetricsRepository,
@@ -41,9 +41,9 @@ describe('RequestMetricsCollector', () => {
     collector.record({
       ...base,
       durationMs: 300,
-      at: new Date('2026-11-30T06:04:59Z'),
+      at: new Date('2026-11-30T06:59:59Z'),
     });
-    collector.record({ ...base, at: new Date('2026-11-30T06:05:00Z') });
+    collector.record({ ...base, at: new Date('2026-11-30T07:00:00Z') });
     collector.record({ ...base, via: 'cloudfront' });
 
     await collector.flush();

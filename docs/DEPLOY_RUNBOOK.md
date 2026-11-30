@@ -9,8 +9,8 @@
 - 사람의 승인이 필요한 작업: `main` 병합(= 배포), 강제 배포, 마이그레이션 되돌리기, DB 복구, 백필/스크래핑 POST 등 운영 데이터를 바꾸는 모든 작업.
 - 승인 없이 해도 되는 작업: 상태 조회, 로그 확인, DB `SELECT`, `GET` 요청 같은 읽기 전용 조회.
 - 서버 로그 시각은 UTC입니다 (KST = UTC+9).
-- 운영 API(`POST /scrape/*`, `GET /action-logs`, `GET /scrape-source-health`)와 `/admin/*`는 잠겨 있습니다. 서버 안에서 호출할 때는 `.env`의 `ADMIN_API_KEY`를 `X-Admin-Key` 헤더로 보냅니다 (7.3). 앱이 쓰는 조회 API와 `POST /action-logs`는 잠그지 않았습니다.
-- 주소: 앱 구버전은 `http://15.164.113.221:3651`(직접), 관리자 웹과 새 버전 앱은 CloudFront 주소(9.5)를 씁니다. 두 길 모두 계속 열어 둡니다.
+- 운영 API(`POST /scrape/*`, `GET /scrape-source-health`)와 `/admin/*`는 잠겨 있습니다. 서버 안에서 호출할 때는 `.env`의 `ADMIN_API_KEY`를 `X-Admin-Key` 헤더로 보냅니다 (7.3). 앱이 쓰는 조회 API와 `POST /app-events`(앱 지표 수집)는 잠그지 않았습니다.
+- 주소: 앱 구버전은 `http://15.164.113.221:3651`(직접), 관리자 웹과 새 버전 앱은 CloudFront 주소 `https://dd4ur987mn56u.cloudfront.net`(9.5)를 씁니다. 두 길 모두 계속 열어 둡니다.
 - 스케줄: 경기·시즌 기록 수집은 매시 정각 17:00–01:00 KST, 로스터 수집은 매일 18:00 KST.
 
 아래 `gh api` 명령의 `REPO`는 `shot013/doo_kbo_scraping_server`입니다.
@@ -32,6 +32,11 @@
 4. 서버에서 백필이 돌고 있지 않은지 확인합니다 (7장 Server Status의 `backfill` 항목). 백필은 수 시간 걸리는 단일 HTTP 요청이라 배포로 app이 재기동되면 끊깁니다.
    - 돌고 있으면: 끝날 때까지 기다리거나, 끊어도 되는지 사람에게 묻습니다. 배포 스크립트도 이 경우 중단합니다.
 5. 가능하면 정각 수집(17:00–01:00 KST 매시 정각) 직전·직후를 피합니다.
+6. `postgres` 설정이 바뀌는지 확인합니다.
+   ```
+   git diff origin/main origin/develop -- docker-compose.prod.yml
+   ```
+   - `postgres` 서비스(`command`, `image` 등)가 바뀌면 배포 스크립트의 `postgres 설정 반영` 단계에서 **DB가 재시작**됩니다(수 초간 앱 조회와 수집이 실패). 사람에게 "DB 재시작 포함"을 알리고 승인을 받아, 경기가 없는 시간에 배포합니다. 확인은 9.6.
 
 ## 2. 릴리스 PR 병합 (승인 필요)
 
@@ -66,6 +71,7 @@
    | --- | --- |
    | `HEAD: <이전> -> <새 커밋>` | 서버가 새 `main`을 받음 |
    | `/home/ubuntu/backups/db_<시각>_<이전 커밋>.sql.gz` (MB 단위 크기) | DB 백업 완료 |
+   | `postgres 설정 반영` 다음 줄에 `Running`(그대로) 또는 `Recreated`·`Started`(DB 재시작) | postgres 설정 단계 통과 |
    | `No migrations are pending` 또는 `Migration ... has been executed successfully` | 마이그레이션 단계 통과 |
    | `http://localhost:3651/games?limit=1 -> 200` | 서버 내부 헬스체크 |
    | `배포 완료: <이전> -> <새 커밋>` | 스크립트 끝까지 실행 |
@@ -103,6 +109,7 @@
    curl -s -o /dev/null -w '%{http_code}\n' 'http://localhost:3651/games?limit=1'   # 200
    ```
    이후 원인 수정을 `develop` → `main`으로 다시 배포하면 스크립트가 `main`으로 돌아옵니다.
+   되돌린 커밋의 `docker-compose.prod.yml`에서 `postgres` 설정이 다르면 `$C up -d postgres`로 반영해야 하고 이때 DB가 재시작됩니다. 반영하지 않아도 app은 동작합니다(예: `pg_stat_statements`가 계속 켜져 있을 뿐).
 2. 마이그레이션도 되돌리기 (코드를 되돌리기 **전에**, 되돌릴 개수만큼):
    ```
    $C run --rm migrate npm run migration:revert
@@ -175,6 +182,7 @@ nohup curl -s -X POST -H "X-Admin-Key: $KEY" -H 'Content-Type: application/json'
 | 운영 API·`/admin/*`가 401 | `X-Admin-Key`/토큰 없음, 또는 `.env`에 관리자 값 없음 | 7.3 명령으로 호출, 값이 없으면 Admin Setup 실행 (9.4) |
 | `POST /admin/auth/login`이 503 | `ADMIN_USERNAME`·`ADMIN_PASSWORD_HASH`·`ADMIN_JWT_SECRET` 중 없음 | Admin Setup 실행 (9.4) |
 | 로그인이 429 | 같은 IP에서 10분 안에 5번 실패 | 10분 기다림 (app 재기동 시 초기화) |
+| `/admin/db/queries`의 `enabled`가 `false` | postgres가 `pg_stat_statements` 없이 떠 있음(설정 반영 전) 또는 확장 마이그레이션 전 | 9.6으로 확인, 승인 받고 `postgres` 반영 |
 | CloudFront 주소만 502/504 | app 재기동 중이거나 원본 설정(DNS, 3651, HTTP) 오류 | 직접 주소 헬스체크로 app 상태부터 확인, 9.5 설정 확인 |
 
 ## 9. 최초 셋업 / 시크릿 재등록
@@ -243,4 +251,16 @@ AWS 콘솔 → CloudFront → 배포 생성. **한 번 만든 배포는 지우�
 
 확인 기준: `https://<배포 도메인>/games?limit=1`이 200, 관리자 웹에서 로그인 성공, `/admin/server/endpoints`의 `cloudfrontCount`가 늘어남.
 
-배포 도메인: (생성 후 여기에 적는다)
+배포 도메인: `https://dd4ur987mn56u.cloudfront.net` (2026-11-30 생성, Free 플랜, WAF 기본 보호는 모니터 모드)
+
+### 9.6 DB 지표 (`pg_stat_statements`)
+
+DB 화면의 쿼리 지표는 Postgres 확장 `pg_stat_statements`로 모읍니다. `docker-compose.prod.yml`의 `postgres` `command`에 `shared_preload_libraries=pg_stat_statements`(추적 쿼리 500개, 최상위 쿼리만, 유틸리티 문장 제외)가 있고, 마이그레이션 `CreateDbMetrics`가 확장을 만듭니다. 설정을 처음 반영하는 배포에서 DB가 한 번 재시작됩니다(1장 6번, 승인 필요).
+
+서버는 매시 정각(KST)에 통계를 읽어 직전 1시간 구간으로 `db_query_metrics`에 저장하고 통계를 비웁니다. 그래서 운영 중에 `pg_stat_statements_reset()`을 따로 부르지 않습니다(부르면 그 시간 값이 빠짐). 매일 04:40 KST에 30일 지난 1시간 집계를 하루 단위로 합칩니다.
+
+확인(읽기 전용, 7.2 임시 조회 스크립트):
+```
+docker compose -f docker-compose.prod.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW shared_preload_libraries" -c "SELECT extname FROM pg_extension WHERE extname = '"'"'pg_stat_statements'"'"'" -c "SELECT bucket_start, COUNT(*) FROM db_query_metrics GROUP BY 1 ORDER BY 1 DESC LIMIT 3"'
+```
+확인 기준: `pg_stat_statements`가 보이고, 배포 다음 정각 이후 `db_query_metrics`에 그 시간 행이 생깁니다. 설정이 안 들어가 있으면 app 로그에 `pg_stat_statements is not loaded`가 한 번 남고 수집을 건너뜁니다(앱 동작에는 영향 없음).
