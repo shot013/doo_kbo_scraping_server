@@ -1,34 +1,42 @@
 #!/usr/bin/env bash
-# One-off read-only diagnostics (not for merge). naver-box-score failure investigation: no data is written.
+# One-off read-only diagnostics (not for merge). KAN-72 admin server scope check after deploy: GET only, no data is written.
 main() {
 cd ~/doo_kbo_scraping_server || exit 1
-C=(docker compose -f docker-compose.prod.yml)
-PSQL() { "${C[@]}" exec -T postgres sh -c "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -P pager=off -c \"$1\""; }
+KEY=$(grep '^ADMIN_API_KEY=' .env | cut -d= -f2- | tr -d "'\"")
+B=http://localhost:3651
+G() { curl -s -H "X-Admin-Key: $KEY" "$B$1"; }
 
 echo '##### deployed commit'
 git log --oneline -1
-echo '##### per source: all time'
-PSQL "SELECT source_name, count(*) total, count(*) FILTER (WHERE status='FAILURE') fail, round(100.0*count(*) FILTER (WHERE status='FAILURE')/count(*),1) fail_pct, min(scraped_at)::date first, max(scraped_at) last FROM scrape_source_health GROUP BY 1 ORDER BY 1;"
-echo '##### per source: last 30 days'
-PSQL "SELECT source_name, count(*) total, count(*) FILTER (WHERE status='FAILURE') fail, round(100.0*count(*) FILTER (WHERE status='FAILURE')/count(*),1) fail_pct FROM scrape_source_health WHERE scraped_at > now() - interval '30 days' GROUP BY 1 ORDER BY 1;"
-echo '##### per source: last 7 days'
-PSQL "SELECT source_name, count(*) total, count(*) FILTER (WHERE status='FAILURE') fail FROM scrape_source_health WHERE scraped_at > now() - interval '7 days' GROUP BY 1 ORDER BY 1;"
-echo '##### box-score failures by message'
-PSQL "SELECT left(error_message,140) msg, count(*), min(scraped_at) first, max(scraped_at) last FROM scrape_source_health WHERE source_name='naver-box-score' AND status='FAILURE' GROUP BY 1 ORDER BY 2 DESC LIMIT 20;"
-echo '##### box-score success with partial-save message'
-PSQL "SELECT left(error_message,100) msg, count(*) FROM scrape_source_health WHERE source_name='naver-box-score' AND status='SUCCESS' GROUP BY 1 ORDER BY 2 DESC LIMIT 10;"
-echo '##### box-score by KST date'
-PSQL "SELECT (scraped_at AT TIME ZONE 'Asia/Seoul')::date d, count(*) total, count(*) FILTER (WHERE status='FAILURE') fail FROM scrape_source_health WHERE source_name='naver-box-score' GROUP BY 1 ORDER BY 1 DESC LIMIT 60;"
-echo '##### box-score by KST hour'
-PSQL "SELECT extract(hour FROM scraped_at AT TIME ZONE 'Asia/Seoul')::int h, count(*) total, count(*) FILTER (WHERE status='FAILURE') fail FROM scrape_source_health WHERE source_name='naver-box-score' GROUP BY 1 ORDER BY 1;"
-echo '##### box-score failures: game status now and gap between game start and scrape'
-PSQL "SELECT g.status, count(*), round(avg(extract(epoch FROM (h.scraped_at - (g.game_date::timestamp + g.game_time::time) AT TIME ZONE 'Asia/Seoul'))/60)) avg_min_after_start FROM scrape_source_health h LEFT JOIN games g ON h.target_url LIKE '%' || g.id || '%' WHERE h.source_name='naver-box-score' AND h.status='FAILURE' GROUP BY 1;" || true
-echo '##### games columns'
-PSQL "SELECT column_name FROM information_schema.columns WHERE table_name='games' ORDER BY ordinal_position;"
-echo '##### last 15 box-score rows'
-PSQL "SELECT id, scraped_at AT TIME ZONE 'Asia/Seoul' kst, status, http_status_code, duration_ms, items_scraped, left(error_message,90) msg, right(target_url,40) url FROM scrape_source_health WHERE source_name='naver-box-score' ORDER BY id DESC LIMIT 15;"
-echo '##### app logs (last 7d) box-score lines'
-"${C[@]}" logs --since 168h --no-color app 2>&1 | grep -E 'naver-box-score|game-stats scrape failed' | tail -20
+for range in '' 'from=2026-11-23T15:00:00Z&to=2026-11-30T15:00:00Z'; do
+  echo "##### range: ${range:-default 24h}"
+  G "/admin/server/endpoints?scope=app&$range" > /tmp/k72_app.json
+  G "/admin/server/endpoints?scope=all&$range" > /tmp/k72_all.json
+  G "/admin/server/endpoints?$range" > /tmp/k72_def.json
+  G "/admin/overview?$range" > /tmp/k72_ov.json
+  G "/admin/server/errors?scope=app&$range" > /tmp/k72_err_app.json
+  G "/admin/server/errors?scope=all&$range" > /tmp/k72_err_all.json
+  G "/admin/server/status-codes?$range" > /tmp/k72_sc.json
+  python3 - <<'PY'
+import json, collections
+L = lambda n: json.load(open(f'/tmp/k72_{n}.json'))
+app, all_, de, ov = L('app'), L('all'), L('def'), L('ov')
+ea, el, sc = L('err_app'), L('err_all'), L('sc')
+print('app   scope', app.get('scope'), 'total', app['totals']['requestCount'], 'rows', len(app['items']), 'non-app rows', sum(1 for i in app['items'] if i['category'] != 'app'))
+print('def   scope', de.get('scope'), 'total', de['totals']['requestCount'])
+print('all   scope', all_.get('scope'), 'total', all_['totals']['requestCount'], 'rows', len(all_['items']))
+c = collections.Counter()
+for i in all_['items']:
+    c[i['category']] += i['requestCount']
+print('all by category', dict(c))
+print('overview scope', ov.get('scope'), 'server.requestCount', ov['server']['requestCount'], 'equals app total:', ov['server']['requestCount'] == app['totals']['requestCount'])
+print('errors app total', ea['total'], 'all total', el['total'], 'app categories', sorted({d['category'] for d in ea['data']}))
+print('status-codes scope', sc.get('scope'), 'codes', sorted({i['statusCode'] for i in sc['items']}))
+print('top app rows', [(i['method'], i['route'], i['requestCount']) for i in app['items'][:6]])
+PY
+done
+echo -n 'invalid scope: '; curl -s -o /dev/null -w '%{http_code}\n' -H "X-Admin-Key: $KEY" "$B/admin/server/endpoints?scope=admin"
+rm -f /tmp/k72_*.json
 echo '##### done'
 }
 main </dev/null
