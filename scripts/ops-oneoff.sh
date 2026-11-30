@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-off read-only diagnostics (not for merge): KAN-41 app-query filter check after release #120 (all query texts).
+# One-off read-only diagnostics (not for merge): KAN-41 app-query filter check after release #122.
 main() {
 cd ~/doo_kbo_scraping_server || exit 1
 C=(docker compose -f docker-compose.prod.yml)
