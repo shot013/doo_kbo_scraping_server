@@ -1,8 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
 import {
   parseAdminInterval,
+  parseAdminLimit,
   parseAdminPage,
   parseAdminRange,
+  parseDbQueryId,
+  parseDbSortBy,
 } from './admin-query';
 
 describe('admin query parsing', () => {
@@ -45,5 +48,25 @@ describe('admin query parsing', () => {
     });
     expect(parseAdminPage('2', '500')).toEqual({ page: 2, limit: 100 });
     expect(() => parseAdminPage('0', undefined)).toThrow(BadRequestException);
+  });
+});
+
+describe('admin DB query parsing', () => {
+  it('defaults sortBy to totalMs and rejects unknown keys', () => {
+    expect(parseDbSortBy(undefined)).toBe('totalMs');
+    expect(parseDbSortBy('avgMs')).toBe('avgMs');
+    expect(() => parseDbSortBy('query')).toThrow(BadRequestException);
+  });
+
+  it('caps the limit at 100 and defaults to 20', () => {
+    expect(parseAdminLimit(undefined)).toBe(20);
+    expect(parseAdminLimit('500')).toBe(100);
+    expect(() => parseAdminLimit('0')).toThrow(BadRequestException);
+  });
+
+  it('accepts signed bigint query ids as strings', () => {
+    expect(parseDbQueryId(undefined)).toBeUndefined();
+    expect(parseDbQueryId('-8812345678901234567')).toBe('-8812345678901234567');
+    expect(() => parseDbQueryId('1;DROP')).toThrow(BadRequestException);
   });
 });

@@ -74,6 +74,7 @@ flowchart TB
   subgraph Admin["관리자"]
     AUTH["admin-auth<br/>로그인 · 가드"]
     METRICS["server-metrics<br/>요청 지표 수집"]
+    DBM["db-metrics<br/>DB 쿼리 지표 수집"]
     AMET["admin-metrics<br/>/admin 조회 API"]
   end
 
@@ -83,11 +84,11 @@ flowchart TB
   RECORDS --> SEASON & PLAYERS
   RESULTS --> GAME & STATS
   SUMMARY --> GAME & STATS & EVENTS & LINE
-  AMET --> METRICS & HEALTH
+  AMET --> METRICS & HEALTH & DBM
   AUTH -.->|"가드"| SCRAPE & HEALTH & ALOG & AMET
 ```
 
-`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다.
+`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다.
 
 ## 3. 폴더 구조
 
@@ -194,8 +195,25 @@ sequenceDiagram
   SM->>DB: request_metrics, server_error_logs
   M->>SH: 소스별 실행 수·실패·소요 시간
   SH->>DB: scrape_source_health
+  M->>DBM: 쿼리별 호출·실행 시간 (GET /admin/db/*)
+  DBM->>DB: db_query_metrics, db_queries
   M-->>W: JSON
 ```
+
+### 4.5 DB 쿼리 지표 수집
+
+Postgres가 쿼리 모양별(값을 `$1`로 바꾼 SQL)로 호출 수와 실행 시간을 스스로 세게 하고(`pg_stat_statements`), 서버가 매시 정각에 그 값을 읽어 직전 1시간 몫으로 저장한 뒤 셈을 0으로 되돌립니다. 그래서 한 시간에 쿼리마다 한 줄만 쌓이고, 그 시간의 최대 실행 시간도 정확히 남습니다. 같은 SQL 문장은 따로 한 번만 저장합니다.
+
+```mermaid
+flowchart LR
+  APPQ["앱 조회 · 스크래핑 · 지표 저장이<br/>실행한 모든 쿼리"] --> PSS[("pg_stat_statements<br/>Postgres 안의 쿼리별 합계<br/>최대 500종")]
+  CRON["DbMetricsCollector<br/>매시 정각 KST"] -- "읽기 → 비우기" --> PSS
+  CRON -- "직전 1시간 구간" --> QM[("db_query_metrics<br/>시간 × 쿼리")]
+  CRON -- "SQL 문장" --> DQ[("db_queries")]
+  RET2["매일 04:40 KST"] -- "30일 지난 1시간 집계 → 하루 단위" --> QM
+```
+
+`pg_stat_statements`는 Postgres가 켤 때만 불러오는 확장이라, 설정을 처음 넣는 배포에서 DB가 한 번 재시작됩니다(5장의 "postgres 설정 반영"). 설정이 없으면 수집만 건너뛰고 앱은 그대로 동작합니다.
 
 ## 5. 빌드와 배포
 
@@ -206,7 +224,7 @@ flowchart LR
   PR["기능 PR → develop"] --> CI["CI<br/>포맷 → 린트 → 테스트"]
   REL["릴리스 PR<br/>develop → main"] --> DEPLOY["Deploy 워크플로<br/>CI 재실행"]
   DEPLOY -- "SSH (러너 IP만 잠깐 허용)" --> SH["scripts/deploy.sh (EC2)"]
-  SH --> S1["사전 점검<br/>백필 중이면 중단"] --> S2["main 가져오기"] --> S3["DB 백업"] --> S4["이미지 빌드<br/>app · migrate"] --> S5["마이그레이션"] --> S6["app 재기동"] --> S7["헬스체크<br/>/games 200"]
+  SH --> S1["사전 점검<br/>백필 중이면 중단"] --> S2["main 가져오기"] --> S3["DB 백업"] --> S4["이미지 빌드<br/>app · migrate"] --> S4B["postgres 설정 반영<br/>바뀐 경우만 DB 재시작"] --> S5["마이그레이션"] --> S6["app 재기동"] --> S7["헬스체크<br/>/games 200"]
 ```
 
 | 워크플로 | 언제 | 하는 일 |
