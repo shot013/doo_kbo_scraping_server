@@ -17,6 +17,13 @@ echo -n 'any malformed roster row: '; grep -c 'Skipping malformed roster row' <<
 echo -n 'Batch upsert failed for season: '; grep -c 'Batch upsert failed for season' <<<"$L"
 echo '##### all WARN/ERROR since then (dedup by message, top 30)'
 grep -E 'WARN|ERROR' <<<"$L" | sed -E 's/.*(WARN|ERROR)[^[]*//' | sort | uniq -c | sort -rn | head -30
+echo '##### all WARN/ERROR since app start (11/28 12:35 UTC), by scraper/message'
+A=$("${C[@]}" logs --no-color app 2>&1)
+grep -E ' (WARN|ERROR) ' <<<"$A" | sed -E 's/\x1b\[[0-9;]*m//g; s/.*(WARN|ERROR) +/\1 /' | sort | uniq -c | sort -rn | head -40
+echo '##### scrape summary lines per run (games/season/game-stats), last 12'
+grep -E 'Scraped [0-9]+ games|GameStats|game stats|SeasonStats.*(Scraped|Saved|upsert)' <<<"$A" | sed -E 's/\x1b\[[0-9;]*m//g' | tail -12
+echo '##### KS 6,7 status'
+"${C[@]}" exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT id, status, updated_at FROM games WHERE id IN ('"'"'20261110SSKT0'"'"','"'"'20261111SSKT0'"'"');"'
 echo '##### done'
 }
 main </dev/null
