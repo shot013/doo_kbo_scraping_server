@@ -171,7 +171,7 @@ Actions 탭의 **Server Status → Run workflow**로 PC 없이 서버 상태를 
 | `EC2_HOST` | O | 서버 주소 (Elastic IP) |
 | `EC2_SSH_KEY` | O | 접속용 `.pem` 파일 내용 전체 (`-----BEGIN ...`부터 `-----END ...`까지) |
 | `EC2_USER` | | SSH 사용자. 없으면 `ubuntu` |
-| `EC2_KNOWN_HOSTS` | | `ssh-keyscan <EC2_HOST>` 출력. 없으면 배포 때마다 keyscan으로 받습니다(중간자 공격에 취약하므로 등록 권장) |
+| `EC2_KNOWN_HOSTS` | | 서버 호스트 키 줄 (`<EC2_HOST> ssh-ed25519 AAAA...`). 명령어가 아니라 그 출력을 넣습니다. 없으면 배포 때마다 keyscan으로 받습니다(중간자 공격에 취약하므로 등록 권장). 얻는 법은 [`DEPLOY_RUNBOOK.md`](./DEPLOY_RUNBOOK.md) 9.3 참고 |
 
 보안 그룹이 22번 포트를 특정 IP로만 열어 두었다면 GitHub Actions 러너(매번 IP가 바뀜)가 접속할 수 없습니다. 아래 시크릿을 추가하면 배포하는 동안만 러너 IP를 보안 그룹에 추가했다가 끝나면 지웁니다. 22번을 전체에 열어 두는 것보다 안전합니다.
 
@@ -195,3 +195,7 @@ Actions 탭의 **Server Status → Run workflow**로 PC 없이 서버 상태를 
   ]
 }
 ```
+
+### 운영 절차
+
+배포·검증·롤백·읽기 전용 조회·문제 해결을 단계별로 따라 하는 절차는 [`DEPLOY_RUNBOOK.md`](./DEPLOY_RUNBOOK.md)에 있습니다.
