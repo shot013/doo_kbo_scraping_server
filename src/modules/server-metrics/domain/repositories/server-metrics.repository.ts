@@ -3,7 +3,7 @@ export const SERVER_METRICS_REPOSITORY = Symbol('SERVER_METRICS_REPOSITORY');
 export type RequestVia = 'direct' | 'cloudfront';
 export type TimeInterval = 'hour' | 'day';
 
-/** 5분 구간 하나의 (메서드, 라우트, 상태 코드, 접속 경로)별 합계. */
+/** 1시간 구간 하나의 (메서드, 라우트, 상태 코드, 접속 경로)별 합계. */
 export interface RequestMetricBucket {
   bucketStart: Date;
   method: string;
@@ -67,7 +67,7 @@ export interface ServerMetricsRepository {
     skip: number,
     take: number,
   ): Promise<[ServerErrorLog[], number]>;
-  /** `before`보다 오래된 5분 집계를 하루(KST) 단위로 합친다. 합친 원본 행 수를 돌려준다. */
+  /** `before`보다 오래된 1시간 집계를 하루(KST) 단위로 합친다. 합친 원본 행 수를 돌려준다. */
   rollUpToDaily(before: Date): Promise<number>;
   deleteErrorsBefore(before: Date): Promise<number>;
 }

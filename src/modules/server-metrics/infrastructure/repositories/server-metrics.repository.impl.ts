@@ -18,7 +18,7 @@ import {
 import { RequestMetricOrmEntity } from '../orm/request-metric.orm-entity';
 import { ServerErrorLogOrmEntity } from '../orm/server-error-log.orm-entity';
 
-const FIVE_MINUTES = 5;
+const ONE_HOUR_MINUTES = 60;
 const ONE_DAY_MINUTES = 1440;
 const UPSERT_CHUNK = 500;
 
@@ -71,7 +71,7 @@ export class ServerMetricsRepositoryImpl implements ServerMetricsRepository {
           b.durationBuckets,
         );
         const p = (n: number) => `$${base + n}`;
-        return `(${p(1)}, ${FIVE_MINUTES}, ${p(2)}, ${p(3)}, ${p(4)}, ${p(5)}, ${p(6)}, ${p(7)}, ${p(8)}, ${p(9)}::int[])`;
+        return `(${p(1)}, ${ONE_HOUR_MINUTES}, ${p(2)}, ${p(3)}, ${p(4)}, ${p(5)}, ${p(6)}, ${p(7)}, ${p(8)}, ${p(9)}::int[])`;
       });
       await this.metricRepository.query(
         `INSERT INTO request_metrics
@@ -200,7 +200,8 @@ export class ServerMetricsRepositoryImpl implements ServerMetricsRepository {
     const rows: Row[] = await this.metricRepository.query(
       `WITH old AS (
          DELETE FROM request_metrics
-         WHERE bucket_minutes = ${FIVE_MINUTES} AND bucket_start < $1
+         -- 1시간보다 짧은 구간(배포 직전 옛 버전이 쓴 5분 행)도 함께 합친다.
+         WHERE bucket_minutes < ${ONE_DAY_MINUTES} AND bucket_start < $1
          RETURNING bucket_start, method, route, status_code, via,
                    request_count, total_duration_ms, max_duration_ms, duration_buckets
        ),
