@@ -110,13 +110,12 @@ API별 호출 경로는 아래 [API 호출 플로우](#api-호출-플로우), �
 
 ## Claude Code로 개발하는 방식
 
-이 저장소의 코드는 Claude Code가 규칙·스킬·훅·서브에이전트를 따라 작성합니다. 여러 저장소가 공유하는 규칙은 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit)(`KIT_RULES.md`)에 두고, 이 서버는 그 위에 `CLAUDE.md`와 `.claude/`로 서버 고유 규칙만 얹습니다.
+이 저장소의 코드는 Claude Code가 규칙·스킬·훅·서브에이전트를 따라 작성합니다. 여러 저장소가 공유하는 규칙은 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit)(`KIT_RULES.md`)에 두고, 이 서버는 그 복사본(`.claude/rules/kit-rules.md`, 키트가 바뀌면 동기화 PR로 갱신) 위에 `CLAUDE.md`와 `.claude/`로 서버 고유 규칙만 얹습니다.
 
 ```mermaid
 flowchart TD
-  START(["세션 시작"]) --> KIT["① 키트 공통 규칙<br/>doo_kbo_harness_kit/KIT_RULES.md<br/>PR base · 작업 맥락 · 커밋 전 검증"]
+  START(["세션 시작"]) --> KIT["① 키트 공통 규칙<br/>.claude/rules/kit-rules.md<br/>PR base · 작업 맥락 · 커밋 전 검증"]
   KIT --> PROJ["② 서버 규칙<br/>CLAUDE.md · .claude/rules/*<br/>계층 import 방향 · DI · 스크래핑 예의"]
-  START -.->|"SessionStart 훅"| CHECK["check-kit.sh<br/>키트가 없으면 경고"]
   PROJ --> ASK["개발 요청"]
   ASK --> CTX["MEMORY.md · ERRORS.md<br/>필요한 섹션만 grep"]
   CTX --> BRANCH["develop에서 작업 브랜치 생성<br/>feature/ · fix/ · chore/ · docs/"]
@@ -147,7 +146,7 @@ flowchart TD
 | 단계 | 동작하는 것 | 이 기능에서 하는 일 |
 | --- | --- | --- |
 | 요청 | — | "선수 상세 페이지에 투수가 상대한 타자별 삼진율을 보여줄 데이터를 만들어줘" |
-| 맥락 확인 | `KIT_RULES.md` 작업 맥락 → `MEMORY.md` | "실시간 경기 데이터는 네이버 스포츠" 결정 섹션만 읽고, 타석 데이터 소스로 네이버 문자중계 API를 고름 |
+| 맥락 확인 | `kit-rules.md` 작업 맥락 → `MEMORY.md` | "실시간 경기 데이터는 네이버 스포츠" 결정 섹션만 읽고, 타석 데이터 소스로 네이버 문자중계 API를 고름 |
 | 브랜치 | `guard-edit` 훅, `guard-git` 훅 | `develop`에서 바로 고치려 하면 차단 → `feature/batter-pitcher-matchup-stats` 생성, 브랜치명 규약 검사 |
 | 새 모듈 | `/add-feature` 스킬, `.claude/rules/architecture.md` | `example`을 복사해 `plate-appearances` 모듈 생성: 도메인 엔티티, `PLATE_APPEARANCE_REPOSITORY` 토큰, `*.orm-entity.ts`, `toDomain`/`toOrm` 구현체, `app.module.ts` 등록, 마이그레이션 생성 |
 | 스크래퍼 | `CLAUDE.md` 공통 규칙 (스크래핑 예의) | `play-by-play.scraper.ts`가 15초 타임아웃(`scrape-request.ts`)을 쓰고 이닝 요청 사이에 딜레이를 둠, 스케줄러에 등록 |
@@ -157,7 +156,7 @@ flowchart TD
 | 리뷰 | `nest-reviewer` 서브에이전트 | 새 모듈·스크래퍼·마이그레이션이 걸려 있어 위임: 계층 규칙, 스크래퍼 타임아웃·딜레이, 크론 겹침, 마이그레이션 `down()` 점검 |
 | 검증 | `/verify` 스킬 | `format:check` → `lint:check` → `test` |
 | 커밋 | `guard-git` 훅, `.claude/rules/git-workflow.md` | `feat(plate-appearances): ...` — scope는 모듈 디렉터리명 |
-| PR | `KIT_RULES.md` git, PR 템플릿 | `git merge-tree`로 `develop`과 충돌이 없는지 확인 → base `develop`으로 PR, "README API 목록 업데이트" 체크 |
+| PR | `kit-rules.md` git, PR 템플릿 | `git merge-tree`로 `develop`과 충돌이 없는지 확인 → base `develop`으로 PR, "README API 목록 업데이트" 체크 |
 
 ### 규칙을 어디에 두는가
 
@@ -165,8 +164,8 @@ flowchart TD
 
 | 층 | 위치 | 언제 동작하나 | 이 저장소에서 하는 일 |
 | --- | --- | --- | --- |
-| 규칙 | 키트 `KIT_RULES.md` → `CLAUDE.md` → `.claude/rules/*` | 항상 (매 턴) | 계층 import 방향, DI·repository 배치, 예외 변환 위치, 스크래핑 예의, PR·충돌 확인 |
-| 훅 | `.claude/hooks/*` (`.claude/settings.json`에 등록) | 도구 호출 때 자동 | 키트 확인, 생성 파일·병합된 마이그레이션 보호, 자동 포맷, git 규약 강제 |
+| 규칙 | 키트 공통 규칙 `.claude/rules/kit-rules.md` → `CLAUDE.md` → `.claude/rules/*` | 항상 (매 턴) | 계층 import 방향, DI·repository 배치, 예외 변환 위치, 스크래핑 예의, PR·충돌 확인 |
+| 훅 | `.claude/hooks/*` (`.claude/settings.json`에 등록) | 도구 호출 때 자동 | 생성 파일·병합된 마이그레이션 보호, 자동 포맷, git 규약 강제 |
 | 스킬 | `.claude/skills/*` | 관련 작업일 때 | `/add-feature`, `/api-docs-sync`, `/verify` |
 | 서브에이전트 | `.claude/agents/nest-reviewer.md` | 여러 모듈·스크래퍼·마이그레이션 변경 후 | 린터가 못 잡는 아키텍처·스크래퍼 리뷰 |
 
