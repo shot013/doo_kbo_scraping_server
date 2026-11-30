@@ -6,7 +6,6 @@
 `domain → infrastructure → application` 3계층이 전부 동작하는 최소 예시(이름/설명이 있는 `Example` 엔티티, 목록/단건 조회, 생성)를 담고 있습니다. `infrastructure/repositories/example.repository.impl.ts`는 실제 DB에 연결하지 않는 인메모리 저장소입니다 — 마이그레이션 없이 그대로 실행/복사할 수 있도록 하기 위함입니다. 실제 TypeORM 엔티티(`infrastructure/orm/`)와 마이그레이션을 쓰는 패턴은 `src/modules/game/`을 참고하세요. 페이징·정렬 같은 심화 패턴도 `src/modules/game/`에 있습니다.
 
 새 도메인을 추가할 때:
-
 1. `src/modules/example/`을 `src/modules/{모듈명}/`으로 복사한다.
 2. `Example`/`example` 관련 이름을 전부 새 도메인 이름으로 바꾼다.
 3. `domain/entities`, `domain/repositories`부터 다시 작성한다 (`domain`은 Nest/`application`/`infrastructure`를 import하지 않는다).
