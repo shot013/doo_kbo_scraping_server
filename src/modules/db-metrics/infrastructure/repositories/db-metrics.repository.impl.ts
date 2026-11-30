@@ -16,15 +16,20 @@ const CURRENT_DB_OID = `(SELECT oid FROM pg_database WHERE datname = current_dat
 
 /*
  * 앱 기능이 아닌 쿼리는 지표에서 뺀다: DB 지표 모듈이 자기 테이블을 읽고 쓰는 쿼리,
- * pg_stat_statements 자체, 시스템 카탈로그 조회(배포 때 pg_dump 백업, 마이그레이션, 확장 점검).
+ * pg_stat_statements 자체, 시스템 카탈로그 조회(배포 때 pg_dump 백업, 마이그레이션, 확장 점검),
+ * pg_dump가 시퀀스마다 읽는 last_value, TypeORM 마이그레이션 러너의 migrations 테이블·버전·스키마 조회.
+ * 이름이 따옴표로 감싸이거나(`"information_schema"."tables"`) 접미사가 붙는 경우(`db_query_metrics_id_seq`)도 잡는다.
  * 수집할 때와 조회할 때 같은 조건을 써서, 조건이 생기기 전에 쌓인 행도 화면에 나오지 않게 한다.
  */
 export function appQueryFilterSql(column: string): string {
   return `NOT (
     ${column} ILIKE '%pg_stat_statements%'
-    OR ${column} ~* '\\m(db_queries|db_query_metrics)\\M'
+    OR ${column} ~* '\\m(db_queries|db_query_metrics)'
     OR ${column} ~* '\\m(from|join)\\s+(pg_catalog\\.)?pg_[a-z_]+'
-    OR ${column} ~* '\\m(pg_catalog|information_schema)\\.'
+    OR ${column} ~* '\\m(pg_catalog|information_schema)"?\\.'
+    OR ${column} ~* '\\mlast_value\\s*,\\s*is_called\\s+from\\M'
+    OR ${column} ~* '\\m(from|into)\\s+"?migrations\\M'
+    OR ${column} ~* '^\\s*select\\s+(\\*\\s+from\\s+)?(version|current_schema)\\(\\)\\s*$'
   )`;
 }
 

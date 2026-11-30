@@ -417,7 +417,7 @@ npm run test           # 전체 테스트
 
 ### DB Metrics (`src/modules/db-metrics`, 엔드포인트 없음)
 
-- 매시 정각 KST: `pg_stat_statements`(현재 DB, 최상위 쿼리. DB 지표 테이블을 읽고 쓰는 쿼리, `pg_stat_statements` 자체, 시스템 카탈로그 조회(`pg_dump` 백업·마이그레이션)는 제외하며 조회 API도 같은 조건으로 거름)를 읽어 직전 1시간 구간으로 `db_query_metrics`에 저장하고 통계를 비움(`pg_stat_statements_reset`). SQL 문장은 `db_queries`에 queryid별 한 줄. 확장이 로드되지 않았으면 건너뜀
+- 매시 정각 KST: `pg_stat_statements`(현재 DB, 최상위 쿼리. DB 지표 테이블을 읽고 쓰는 쿼리, `pg_stat_statements` 자체, 시스템 카탈로그·시퀀스 조회(`pg_dump` 백업), 마이그레이션 러너의 `migrations`·버전·스키마 조회는 제외하며 조회 API도 같은 조건으로 거름)를 읽어 직전 1시간 구간으로 `db_query_metrics`에 저장하고 통계를 비움(`pg_stat_statements_reset`). SQL 문장은 `db_queries`에 queryid별 한 줄. 확장이 로드되지 않았으면 건너뜀
 - 매일 04:40 KST: 30일 지난 1시간 집계를 하루(KST) 단위로 합침
 - 설정과 배포 시 DB 재시작은 [런북 9.6](./docs/DEPLOY_RUNBOOK.md#96-db-지표-pg_stat_statements)
 
