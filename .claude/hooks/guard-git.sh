@@ -9,7 +9,7 @@
 #     matching CONTRIBUTING.md.
 #
 # Enforced here:  no direct push to main/master, branch naming, Conventional Commits.
-# Left to rules: anything needing judgement (see doo_kbo_harness_kit/KIT_RULES.md "git").
+# Left to rules: anything needing judgement (see .claude/rules/kit-rules.md "git").
 #
 # Parses hook stdin JSON with shell/awk only (no jq/python dependency) for portability.
 # Fails open: anything it cannot parse confidently is allowed through.
