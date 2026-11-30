@@ -9,8 +9,8 @@ import { DatabaseModule } from './common/database/database.module';
 import { AdminAuthModule } from './modules/admin-auth/admin-auth.module';
 import { AdminMetricsModule } from './modules/admin-metrics/admin-metrics.module';
 import { ServerMetricsModule } from './modules/server-metrics/server-metrics.module';
+import { AppMetricsModule } from './modules/app-metrics/app-metrics.module';
 import { DbMetricsModule } from './modules/db-metrics/db-metrics.module';
-import { ActionLogModule } from './modules/action-log/action-log.module';
 import { ExampleModule } from './modules/example/example.module';
 import { GameModule } from './modules/game/game.module';
 import { GameEventsModule } from './modules/game-events/game-events.module';
@@ -46,7 +46,7 @@ import { ScrapeModule } from './modules/scrape/scrape.module';
     DbMetricsModule,
     AdminAuthModule,
     AdminMetricsModule,
-    ActionLogModule,
+    AppMetricsModule,
     ExampleModule,
     GameModule,
     GameEventsModule,
