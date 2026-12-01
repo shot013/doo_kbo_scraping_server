@@ -11,6 +11,13 @@ export const OFF_SEASON_HOUR = 17;
 /** 가장 이른 경기(14시)보다 앞서 프리뷰(경기 시작 전 데이터)를 미리 받아온다. */
 export const DAILY_PREVIEW_HOUR = 9;
 export const DAILY_ROSTER_HOUR = 18;
+/**
+ * KBO 선수 이동 현황(전력 보강 현황, KAN-113)을 받는 KST 시각. 공시는 낮에 올라오므로 낮 두 번 받는다.
+ * 다른 크론과 겹치지 않는 시각이라 메모리 부담이 겹치지 않는다(요청 10여 번, 브라우저 없음).
+ */
+export const PLAYER_MOVEMENT_HOURS = [10, 16];
+/** 비시즌에 다음 시즌 개막 일정을 미리 확인하는 달. 개막은 3월 말이고 늦어도 4월 초다. */
+export const NEXT_SEASON_OPENING_MONTHS = ['03', '04'];
 
 /** 경기 시작 이만큼 전부터 경기 시간대로 보고 스크랩한다. */
 const GAME_WINDOW_LEAD_MS = 10 * 60 * 1000;
