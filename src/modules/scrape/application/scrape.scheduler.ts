@@ -9,7 +9,10 @@ import { GameService } from '../../game/application/game.service';
 import { Game, GameStatus } from '../../game/domain/entities/game.entity';
 import { SeasonService } from '../../game/application/season.service';
 import {
+  DAILY_PREVIEW_HOUR,
+  DAILY_ROSTER_HOUR,
   EVENING_HOURS,
+  OFF_SEASON_HOUR,
   isEveningHourlySlot,
   isInGameWindow,
 } from './scrape-schedule';
@@ -22,15 +25,13 @@ const EVENING_HOURLY_CRON = `0 ${EVENING_HOURS.join(',')} * * *`;
  */
 const HOURLY_CRON = '0 * * * *';
 const DAY_MS = 24 * 60 * 60 * 1000;
-const DAILY_ROSTER_CRON = '0 18 * * *';
-/** 가장 이른 경기(14시)보다 앞서 프리뷰(경기 시작 전 데이터)를 미리 받아온다. */
-const DAILY_PREVIEW_CRON = '0 9 * * *';
-const KST_CRON_OPTIONS = { timeZone: 'Asia/Seoul' };
 /**
- * 비시즌(앞뒤 일주일 안에 경기가 없음)에는 저녁 회차 중 이 시각에만 일정·순위·시즌 기록을 받는다.
- * 비시즌에 매시간 돌면 경기 0건이 실패로 쌓이고, 바뀌지 않는 페이지를 하루 9번 요청한다 (KAN-80).
+ * 회차 시각은 `scrape-schedule.ts`의 상수로만 정한다. 관리자 수집 상태(멈춤 판단, KAN-94)가
+ * 같은 상수로 예정 회차를 계산하므로, 여기서 시각을 직접 쓰면 오경보가 난다.
  */
-const OFF_SEASON_HOUR = 17;
+const DAILY_ROSTER_CRON = `0 ${DAILY_ROSTER_HOUR} * * *`;
+const DAILY_PREVIEW_CRON = `0 ${DAILY_PREVIEW_HOUR} * * *`;
+const KST_CRON_OPTIONS = { timeZone: 'Asia/Seoul' };
 
 interface MonthTarget {
   seasonYear: number;

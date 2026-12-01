@@ -47,7 +47,7 @@ flowchart LR
 ```mermaid
 flowchart TB
   subgraph Collect["수집"]
-    SCRAPE["scrape<br/>스케줄러 + 스크래퍼"]
+    SCRAPE["scrape<br/>스케줄러 + 스크래퍼<br/>/admin/scrape/status"]
   end
 
   subgraph Data["데이터 (테이블을 가진 모듈)"]
@@ -89,7 +89,7 @@ flowchart TB
   AUTH -.->|"가드"| SCRAPE & HEALTH & AMET
 ```
 
-`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다. `app-metrics`는 앱이 보내는 이벤트를 받는 공개 API 하나만 있고, 조회는 `admin-metrics`가 맡습니다. `seasonYear`를 생략한 조회 API와 수집 크론은 `game`의 `SeasonService`로 현재 시즌을 정합니다(경기 일정의 정규시즌 개막일 기준, KAN-80). 점선은 이 의존입니다.
+`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다. `app-metrics`는 앱이 보내는 이벤트를 받는 공개 API 하나만 있고, 조회는 `admin-metrics`가 맡습니다. 예외로 지금 기준 수집 상태 `GET /admin/scrape/status`(멈춤·연속 실패 판단, KAN-94)는 스케줄러와 같은 회차 상수를 써야 해서 `scrape` 모듈에 있고, `scrape-source-health`의 실행 기록과 `game`의 경기·`SeasonService`를 읽습니다. `seasonYear`를 생략한 조회 API와 수집 크론은 `game`의 `SeasonService`로 현재 시즌을 정합니다(경기 일정의 정규시즌 개막일 기준, KAN-80). 점선은 이 의존입니다.
 
 ## 3. 폴더 구조
 

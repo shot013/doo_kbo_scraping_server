@@ -55,6 +55,16 @@ export interface ScrapeFailureQuery extends ScrapeRange {
   take: number;
 }
 
+/** 소스의 마지막 실행 요약. 기간과 무관하게 전체 기록 기준이다. */
+export interface ScrapeSourceLatest {
+  sourceName: string;
+  lastRunAt: Date;
+  lastStatus: ScrapeStatus;
+  lastSuccessAt: Date | null;
+  /** 마지막 성공 뒤의 실패 횟수 (성공이 없으면 전체 실패 횟수). */
+  consecutiveFailures: number;
+}
+
 export interface ScrapeSourceHealthRepository {
   log(entry: LogScrapeAttemptInput): Promise<ScrapeSourceHealth>;
   findAll(filter?: ScrapeSourceHealthFilter): Promise<ScrapeSourceHealth[]>;
@@ -66,4 +76,8 @@ export interface ScrapeSourceHealthRepository {
   findFailures(
     query: ScrapeFailureQuery,
   ): Promise<[ScrapeSourceHealth[], number]>;
+  /** 기록이 한 번도 없는 소스는 결과에 없다. */
+  findLatestBySource(sourceNames: string[]): Promise<ScrapeSourceLatest[]>;
+  /** since 이후 첫 실행 시각. 없으면 null. */
+  findFirstRunAt(sourceName: string, since: Date): Promise<Date | null>;
 }

@@ -11,6 +11,8 @@ import { ScrapeSourceHealthModule } from '../scrape-source-health/scrape-source-
 import { SeasonStatsModule } from '../season-stats/season-stats.module';
 import { StandingsModule } from '../standings/standings.module';
 import { ScrapeController } from './application/scrape.controller';
+import { ScrapeStatusController } from './application/scrape-status.controller';
+import { ScrapeStatusService } from './application/scrape-status.service';
 import { ScrapeScheduler } from './application/scrape.scheduler';
 import { ScrapeService } from './application/scrape.service';
 import { GamePreviewScraper } from './infrastructure/scrapers/game-preview.scraper';
@@ -36,10 +38,11 @@ import { StandingsScraper } from './infrastructure/scrapers/standings.scraper';
     SeasonStatsModule,
     ScrapeSourceHealthModule,
   ],
-  controllers: [ScrapeController],
+  controllers: [ScrapeController, ScrapeStatusController],
   providers: [
     ScrapeService,
     ScrapeScheduler,
+    ScrapeStatusService,
     NaverBrowserClient,
     GameScraper,
     GamePreviewScraper,
