@@ -16,4 +16,5 @@ export interface SeasonPitchingStatRepository {
   ): Promise<SeasonPitchingStat[]>;
   upsert(stat: SeasonPitchingStat): Promise<SeasonPitchingStat>;
   upsertMany(stats: SeasonPitchingStat[]): Promise<void>;
+  setQualified(ids: number[], qualified: boolean): Promise<void>;
 }
