@@ -243,7 +243,7 @@ npm run test           # 전체 테스트
 
 응답 형식은 컨트롤러 참고 (별도 global prefix 없음). 목록 API는 페이지네이션 공통 응답 `{ data, total, page, limit, totalPages }`을 사용하며, `page`/`limit` 기본값은 각각 `1`/`20` (`limit` 최대 `100`), `sortOrder` 기본값은 `ASC`.
 
-**관리자 인증**: `/admin/*`(로그인 제외), `POST /scrape/*`, `GET /scrape-source-health`는 `Authorization: Bearer <토큰>`(관리자 로그인) 또는 `X-Admin-Key: <운영 키>`(서버 `.env`의 `ADMIN_API_KEY`, 서버 안 호출용)가 있어야 하고 없으면 401입니다. 앱이 쓰는 조회 API와 `POST /app-events`는 인증 없이 열려 있습니다. CORS는 `ADMIN_WEB_ORIGINS`(기본 `https://shot013.github.io`, `http://localhost:5173`)만 허용합니다.
+**관리자 인증**: `/admin/*`(로그인 제외), `POST /scrape/*`, `GET /scrape-source-health`는 `Authorization: Bearer <토큰>`(관리자 로그인) 또는 `X-Admin-Key: <운영 키>`(서버 `.env`의 `ADMIN_API_KEY`, 서버 안 호출용)가 있어야 하고 없으면 401입니다. 앱이 쓰는 조회 API(`GET /app-notices/active` 포함)와 `POST /app-events`는 인증 없이 열려 있습니다. CORS는 `ADMIN_WEB_ORIGINS`(기본 `https://shot013.github.io`, `http://localhost:5173`)만 허용합니다.
 
 **현재 시즌**: `seasonYear`를 생략하면 현재 시즌을 씁니다(`src/modules/game/application/season.service.ts`). 현재 시즌은 정규시즌 개막 7일 전이 지난 가장 최근 시즌이라, 비시즌(1월~개막 전)에는 직전 시즌을 그대로 보여 줍니다. 일정이 하나도 없으면 KST 오늘의 연도를 쓰고, 서버 `.env`의 `CURRENT_SEASON_YEAR`(4자리 연도)가 있으면 그 값을 씁니다(비상용, 재시작 후 적용).
 
@@ -374,6 +374,22 @@ npm run test           # 전체 테스트
 - 원본은 `app_events`(옛 `action_logs`를 넓힘)에 90일, 새로 저장된 이벤트만 메모리에서 1시간 구간별(종류·이름·화면·직전 화면·앱 버전·플랫폼)로 합산해 1분마다 `app_event_metrics`에 upsert, 한국 날짜별 설치는 `app_daily_installs`에 계속 보관
 - 매일 04:40 KST: 90일 지난 1시간 집계를 하루(KST) 단위로 합치고, 90일 지난 원본을 지움
 
+### App Notices (`src/modules/app-notices`) — 진입 차단 공지
+
+| Method | Path | Query/Body | 설명 |
+| --- | --- | --- | --- |
+| GET | `/app-notices/active` | `platform`(`android`\|`ios`, 선택), `appVersion`(예 `2.1.0`, 선택) | 앱이 열릴 때 띄울 공지 하나. `{ notice: null }` 또는 `{ notice: { id, type, title, message, startsAt, endsAt } }`. 인증 없음, `Cache-Control: no-store` |
+| GET | `/admin/app-notices` | - | `{ serverTime, items: [{ id, type, title, message, enabled, startsAt, endsAt, minVersion, status, createdAt, updatedAt }] }` (최근 수정순, 전체). 관리자 인증 필요 |
+| POST | `/admin/app-notices` | body: `type`, `title`, `message`(필수), `enabled`(기본 false), `startsAt`, `endsAt`, `minVersion` | 공지 등록. 201 공지 객체. 관리자 인증 필요 |
+| POST | `/admin/app-notices/:id` | body: 위 필드 중 바꿀 것만 | 공지 수정(켜기·끄기 포함). 200 공지 객체, 없는 id는 404. 관리자 인증 필요 |
+| POST | `/admin/app-notices/:id/delete` | - | 공지 삭제. 200 `{ id, deleted: true }`, 없는 id는 404. 관리자 인증 필요 |
+
+- `type`: `maintenance`(점검) \| `force_update`(강제 업데이트) \| `etc`(그 외). 시각은 ISO 8601 UTC, `startsAt`·`endsAt`는 각각 null 가능(null이면 제한 없음)
+- 앱에 뜨는 조건: 켜짐 + 시작이 없거나 지남 + 종료가 없거나 아직 안 됨. 강제 업데이트는 `appVersion`(`+빌드 번호`는 무시)이 `minVersion`보다 낮을 때만이고, `appVersion`이 없거나 해석할 수 없으면 대상에서 뺀다. 여러 개면 점검 > 강제 업데이트 > 그 외, 같은 종류는 최근 수정한 것 하나. `platform`은 아직 판정에 쓰지 않고 다른 값만 400
+- `status`(지금 시각 기준 계산): `ended`(종료 지남, 켜짐과 무관) > `off`(꺼짐) > `scheduled`(시작 전) > `active`(노출 중)
+- 검증(400): `type` 세 값, `title` 공백 제거 후 1~30자, `message` 1~300자(줄바꿈 가능), `enabled` boolean, 시각은 ISO 8601 또는 null이고 `endsAt` > `startsAt`, 강제 업데이트는 `minVersion`(`숫자.숫자.숫자`) 필수이며 다른 종류의 `minVersion`은 null로 저장. 수정은 기존 값과 합친 결과로 검증하고, 알 수 없는 필드는 무시
+- 저장: `app_notices`. 삭제는 행을 지운다. 명세 원문은 지라 KAN-100 댓글
+
 ### Scrape Source Health (`src/modules/scrape-source-health`)
 
 | Method | Path | Query/Body | 설명 |
@@ -454,6 +470,7 @@ Controller (application/*.controller.ts)
 
 예: `GET /games` → `GameController.findAll` → `GameService.findAll` → `GAME_REPOSITORY` 토큰으로 주입된 구현체가 쿼리 실행 → ORM 결과를 domain `Game` 엔티티로 변환해 페이지네이션 응답으로 반환. `Game Stats`/`Standings`/`Scrape Source Health` 조회도 동일한 구조입니다.
 
+- `GET /app-notices/active`는 `AppNoticesController` → `AppNoticesService` → `APP_NOTICE_REPOSITORY` 구현체가 켜진 공지만 읽고 → domain `selectActiveNotice()`가 기간·버전·우선순위로 하나를 고름. 관리자 API(`AdminAppNoticesController`, `AdminAuthGuard`)는 `parseNoticePatch()`로 보낸 필드를 검증하고 `mergeNotice()`로 기존 값과 합쳐 저장
 - `POST /app-events`는 앱이 직접 호출하는 쓰기 API입니다. `AppEventsController`가 호출 빈도를 세고 묶음 모양을 본 뒤 → `AppEventsService`가 이벤트별로 형식을 걸러 `APP_METRICS_REPOSITORY` 구현체로 한 번에 insert(`eventId` 충돌은 건너뜀) → 새로 저장된 이벤트만 `AppMetricsCollector`가 메모리에서 1시간 구간별로 합산해 1분마다 집계 테이블에 씀
 
 ### 조합 API — Teams / Players / Records / Game Results / Game Summaries

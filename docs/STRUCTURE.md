@@ -61,6 +61,7 @@ flowchart TB
     EVENTS["game-events"]
     LINE["game-line-scores"]
     HEALTH["scrape-source-health<br/>스크랩 실행 기록"]
+    NOTICE["app-notices<br/>진입 차단 공지<br/>앱 조회 + /admin/app-notices"]
   end
 
   subgraph Combine["조합 (테이블 없음)"]
@@ -86,10 +87,10 @@ flowchart TB
   RESULTS --> GAME & STATS
   SUMMARY --> GAME & STATS & EVENTS & LINE
   AMET --> METRICS & HEALTH & DBM & APPM
-  AUTH -.->|"가드"| SCRAPE & HEALTH & AMET
+  AUTH -.->|"가드"| SCRAPE & HEALTH & AMET & NOTICE
 ```
 
-`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다. `app-metrics`는 앱이 보내는 이벤트를 받는 공개 API 하나만 있고, 조회는 `admin-metrics`가 맡습니다. 예외로 지금 기준 수집 상태 `GET /admin/scrape/status`(멈춤·연속 실패 판단, KAN-94)는 스케줄러와 같은 회차 상수를 써야 해서 `scrape` 모듈에 있고, `scrape-source-health`의 실행 기록과 `game`의 경기·`SeasonService`를 읽습니다. `seasonYear`를 생략한 조회 API와 수집 크론은 `game`의 `SeasonService`로 현재 시즌을 정합니다(경기 일정의 정규시즌 개막일 기준, KAN-80). 점선은 이 의존입니다.
+`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다. `app-metrics`는 앱이 보내는 이벤트를 받는 공개 API 하나만 있고, 조회는 `admin-metrics`가 맡습니다. 예외로 지금 기준 수집 상태 `GET /admin/scrape/status`(멈춤·연속 실패 판단, KAN-94)는 스케줄러와 같은 회차 상수를 써야 해서 `scrape` 모듈에 있고, `scrape-source-health`의 실행 기록과 `game`의 경기·`SeasonService`를 읽습니다. `app-notices`는 다른 데이터 모듈과 의존이 없고, 앱용 조회 API와 관리자용 관리 API를 한 모듈에 둡니다(관리 API에만 가드). `seasonYear`를 생략한 조회 API와 수집 크론은 `game`의 `SeasonService`로 현재 시즌을 정합니다(경기 일정의 정규시즌 개막일 기준, KAN-80). 점선은 이 의존입니다.
 
 ## 3. 폴더 구조
 
@@ -222,7 +223,27 @@ sequenceDiagram
   M-->>W: JSON
 ```
 
-### 4.6 DB 쿼리 지표 수집
+### 4.6 진입 차단 공지
+
+관리자가 관리자 웹에서 공지(점검, 강제 업데이트, 그 외)를 등록하고 켜면, 앱이 열릴 때마다 부르는 조회 API가 지금 띄울 공지 하나를 정해 돌려줍니다. 서버는 이 응답을 캐시하지 않아서 켜고 끈 결과가 다음 앱 실행부터 바로 반영됩니다. 앱은 공지를 받으면 닫을 수 없는 팝업을 띄웁니다.
+
+```mermaid
+sequenceDiagram
+  participant W as 관리자 웹
+  participant APP as 직관 앱
+  participant N as app-notices
+  participant DB as Postgres
+
+  W->>N: POST /admin/app-notices (등록·수정·켜기·끄기·삭제)<br/>Authorization: Bearer 토큰
+  N->>N: 입력 검증 (제목 30자, 내용 300자,<br/>종료 > 시작, 강제 업데이트는 최소 버전)
+  N->>DB: app_notices 저장
+  APP->>N: GET /app-notices/active?platform&appVersion
+  N->>DB: 켜진 공지만 읽기
+  N->>N: 노출 기간 안인지, 강제 업데이트는 앱 버전 < 최소 버전인지<br/>겹치면 점검 > 강제 업데이트 > 그 외, 같은 종류는 최근 수정
+  N-->>APP: { notice } 또는 { notice: null } (Cache-Control: no-store)
+```
+
+### 4.7 DB 쿼리 지표 수집
 
 Postgres가 쿼리 모양별(값을 `$1`로 바꾼 SQL)로 호출 수와 실행 시간을 스스로 세게 하고(`pg_stat_statements`), 서버가 매시 정각에 그 값을 읽어 직전 1시간 몫으로 저장한 뒤 셈을 0으로 되돌립니다. 그래서 한 시간에 쿼리마다 한 줄만 쌓이고, 그 시간의 최대 실행 시간도 정확히 남습니다. 같은 SQL 문장은 따로 한 번만 저장합니다. DB 지표 자신의 저장·조회 쿼리와 시스템 카탈로그·시퀀스 조회(배포 백업), 마이그레이션 러너의 기록 테이블 조회는 앱 기능이 아니라서 저장하지 않고 조회에서도 뺍니다.
 
