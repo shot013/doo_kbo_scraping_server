@@ -55,12 +55,16 @@ import {
   SEASON_HITTER_SOURCE_URL,
   SEASON_PITCHER_SOURCE_URL,
   SeasonStatsScraper,
-  toStatKey,
 } from '../infrastructure/scrapers/season-stats.scraper';
 import {
   STANDINGS_SOURCE_URL,
   StandingsScraper,
 } from '../infrastructure/scrapers/standings.scraper';
+import {
+  isBattingQualified,
+  isPitchingQualified,
+  planQualification,
+} from './season-qualification';
 
 export interface ScrapeSummary {
   itemsScraped: number;
@@ -449,24 +453,34 @@ export class ScrapeService {
     const startedAt = Date.now();
 
     try {
-      const [
-        scrapedBatting,
-        scrapedPitching,
-        qualifiedBattingKeys,
-        qualifiedPitchingKeys,
-      ] = await Promise.all([
+      const [scrapedBatting, scrapedPitching] = await Promise.all([
         this.seasonStatsScraper.scrapeBatting(seasonYear),
         this.seasonStatsScraper.scrapePitching(seasonYear),
-        this.seasonStatsScraper.scrapeQualifiedBattingKeys(seasonYear),
-        this.seasonStatsScraper.scrapeQualifiedPitchingKeys(seasonYear),
       ]);
       if (scrapedBatting.length === 0 && scrapedPitching.length === 0) {
         throw new Error('No season stats scraped from source');
       }
       const now = new Date();
+      const [teamGames, existingBatting, existingPitching] = await Promise.all([
+        this.loadTeamGames(seasonYear),
+        this.seasonBattingStatService.findBySeasonYear({ seasonYear }),
+        this.seasonPitchingStatService.findBySeasonYear({ seasonYear }),
+      ]);
+      const battingPlan = planQualification(
+        scrapedBatting,
+        existingBatting,
+        teamGames,
+        (row, games) => isBattingQualified(row.plateAppearances, games),
+      );
+      const pitchingPlan = planQualification(
+        scrapedPitching,
+        existingPitching,
+        teamGames,
+        (row, games) => isPitchingQualified(row.inningsPitched, games),
+      );
 
       const battingStats = scrapedBatting.map(
-        (item) =>
+        (item, index) =>
           new SeasonBattingStat({
             id: 0,
             seasonYear,
@@ -474,9 +488,7 @@ export class ScrapeService {
             teamName: item.teamName,
             playerName: item.playerName,
             rank: item.rank,
-            qualified: qualifiedBattingKeys.has(
-              toStatKey(item.teamCode, item.playerName),
-            ),
+            qualified: battingPlan.scrapedFlags[index],
             battingAverage: item.battingAverage,
             games: item.games,
             plateAppearances: item.plateAppearances,
@@ -495,7 +507,7 @@ export class ScrapeService {
           }),
       );
       const pitchingStats = scrapedPitching.map(
-        (item) =>
+        (item, index) =>
           new SeasonPitchingStat({
             id: 0,
             seasonYear,
@@ -503,9 +515,7 @@ export class ScrapeService {
             teamName: item.teamName,
             playerName: item.playerName,
             rank: item.rank,
-            qualified: qualifiedPitchingKeys.has(
-              toStatKey(item.teamCode, item.playerName),
-            ),
+            qualified: pitchingPlan.scrapedFlags[index],
             era: item.era,
             games: item.games,
             wins: item.wins,
@@ -565,9 +575,41 @@ export class ScrapeService {
         }
       }
 
+      await this.seasonBattingStatService.setQualified(
+        battingPlan.qualifyIds,
+        true,
+      );
+      await this.seasonBattingStatService.setQualified(
+        battingPlan.unqualifyIds,
+        false,
+      );
+      await this.seasonPitchingStatService.setQualified(
+        pitchingPlan.qualifyIds,
+        true,
+      );
+      await this.seasonPitchingStatService.setQualified(
+        pitchingPlan.unqualifyIds,
+        false,
+      );
+
       const durationMs = Date.now() - startedAt;
       const totalScraped = scrapedBatting.length + scrapedPitching.length;
       const failedCount = totalScraped - savedCount;
+      const warnings: string[] = [];
+      if (failedCount > 0) {
+        warnings.push(
+          `${failedCount}/${totalScraped} season stats failed to save (see server logs)`,
+        );
+      }
+      if (battingPlan.anomaly) {
+        warnings.push('0 qualified batters; kept previous qualified flags');
+      }
+      if (pitchingPlan.anomaly) {
+        warnings.push('0 qualified pitchers; kept previous qualified flags');
+      }
+      if (warnings.length > 0) {
+        this.logger.warn(`Season stats ${seasonYear}: ${warnings.join('; ')}`);
+      }
       await this.scrapeSourceHealthService.log({
         sourceName,
         targetUrl,
@@ -575,10 +617,7 @@ export class ScrapeService {
         httpStatusCode: 200,
         durationMs,
         itemsScraped: savedCount,
-        errorMessage:
-          failedCount > 0
-            ? `${failedCount}/${totalScraped} season stats failed to save (see server logs)`
-            : null,
+        errorMessage: warnings.length > 0 ? warnings.join('; ') : null,
         scrapedAt: now,
       });
       return { itemsScraped: savedCount, durationMs };
@@ -586,6 +625,19 @@ export class ScrapeService {
       await this.logFailure(sourceName, targetUrl, startedAt, error);
       throw error;
     }
+  }
+
+  /** 규정타석·이닝 판정에 쓰는 팀별 경기 수. 순위가 아직 없으면 빈 Map. */
+  private async loadTeamGames(
+    seasonYear: number,
+  ): Promise<Map<string, number>> {
+    const { data } = await this.standingService.findBySeasonYear({
+      seasonYear,
+      limit: KBO_TEAMS.length,
+    });
+    return new Map(
+      data.map((standing) => [standing.teamCode, standing.gamesPlayed]),
+    );
   }
 
   async scrapeGameStats(gameId: string): Promise<ScrapeSummary> {

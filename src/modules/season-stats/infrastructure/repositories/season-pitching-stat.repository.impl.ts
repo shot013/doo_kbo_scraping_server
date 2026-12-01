@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { SeasonPitchingStat } from '../../domain/entities/season-pitching-stat.entity';
 import {
   SeasonPitchingStatFilter,
@@ -24,7 +24,7 @@ export class SeasonPitchingStatRepositoryImpl implements SeasonPitchingStatRepos
         ...(filter.qualifiedOnly ? { qualified: true } : {}),
       },
       // rank는 팀별 순회 스크래핑에서 팀 내 나열 순서로 매겨져 리그 전체 순위가 아니다.
-      // 규정이닝 충족자만 볼 때는 KBO가 이미 규정이닝 기준으로 걸러준 목록이므로
+      // 규정이닝 충족자만 볼 때는 규정이닝 기준으로 이미 걸러진 목록이므로
       // 평균자책 오름차순 자체가 곧 리그 순위가 된다.
       order: filter.qualifiedOnly ? { era: 'ASC' } : { rank: 'ASC' },
       take: filter.limit,
@@ -54,6 +54,11 @@ export class SeasonPitchingStatRepositoryImpl implements SeasonPitchingStatRepos
       stats.map((stat) => this.toOrm(stat)),
       { conflictPaths: ['seasonYear', 'teamCode', 'playerName'] },
     );
+  }
+
+  async setQualified(ids: number[], qualified: boolean): Promise<void> {
+    if (ids.length === 0) return;
+    await this.ormRepository.update({ id: In(ids) }, { qualified });
   }
 
   private toDomain(row: SeasonPitchingStatOrmEntity): SeasonPitchingStat {
