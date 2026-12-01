@@ -11,6 +11,7 @@ import {
   ScrapeRange,
   ScrapeSourceHealthFilter,
   ScrapeSourceHealthRepository,
+  ScrapeSourceLatest,
   ScrapeSourceSummary,
   ScrapeTimeseriesRow,
 } from '../../domain/repositories/scrape-source-health.repository';
@@ -128,6 +129,58 @@ export class ScrapeSourceHealthRepositoryImpl implements ScrapeSourceHealthRepos
       .take(query.take)
       .getManyAndCount();
     return [rows.map((row) => this.toDomain(row)), total];
+  }
+
+  async findLatestBySource(
+    sourceNames: string[],
+  ): Promise<ScrapeSourceLatest[]> {
+    if (sourceNames.length === 0) return [];
+    const rows: Row[] = await this.ormRepository.query(
+      `WITH last AS (
+         SELECT DISTINCT ON (source_name) source_name, scraped_at, status
+         FROM scrape_source_health
+         WHERE source_name = ANY($1)
+         ORDER BY source_name, scraped_at DESC, id DESC
+       ), last_ok AS (
+         SELECT source_name, MAX(scraped_at) AS last_success_at
+         FROM scrape_source_health
+         WHERE source_name = ANY($1) AND status = 'SUCCESS'
+         GROUP BY source_name
+       )
+       SELECT l.source_name,
+              l.scraped_at AS last_run_at,
+              l.status AS last_status,
+              o.last_success_at,
+              (SELECT COUNT(*) FROM scrape_source_health f
+                WHERE f.source_name = l.source_name
+                  AND f.status = 'FAILURE'
+                  AND (o.last_success_at IS NULL OR f.scraped_at > o.last_success_at)
+              ) AS consecutive_failures
+       FROM last l
+       LEFT JOIN last_ok o ON o.source_name = l.source_name`,
+      [sourceNames],
+    );
+    return rows.map((row) => ({
+      sourceName: String(row.source_name),
+      lastRunAt: new Date(row.last_run_at as Date),
+      lastStatus: row.last_status as ScrapeStatus,
+      lastSuccessAt:
+        row.last_success_at === null
+          ? null
+          : new Date(row.last_success_at as Date),
+      consecutiveFailures: Number(row.consecutive_failures),
+    }));
+  }
+
+  async findFirstRunAt(sourceName: string, since: Date): Promise<Date | null> {
+    const rows: Row[] = await this.ormRepository.query(
+      `SELECT MIN(scraped_at) AS first_run_at
+       FROM scrape_source_health
+       WHERE source_name = $1 AND scraped_at >= $2`,
+      [sourceName, since],
+    );
+    const value = rows[0]?.first_run_at ?? null;
+    return value === null ? null : new Date(value);
   }
 
   private toDomain(row: ScrapeSourceHealthOrmEntity): ScrapeSourceHealth {

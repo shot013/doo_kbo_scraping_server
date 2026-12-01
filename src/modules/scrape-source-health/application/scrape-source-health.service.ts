@@ -6,6 +6,7 @@ import {
   ScrapeFailureQuery,
   ScrapeRange,
   ScrapeSourceHealthFilter,
+  ScrapeSourceLatest,
   ScrapeSourceSummary,
   ScrapeTimeseriesRow,
 } from '../domain/repositories/scrape-source-health.repository';
@@ -43,5 +44,13 @@ export class ScrapeSourceHealthService {
     query: ScrapeFailureQuery,
   ): Promise<[ScrapeSourceHealth[], number]> {
     return this.repository.findFailures(query);
+  }
+
+  findLatestBySource(sourceNames: string[]): Promise<ScrapeSourceLatest[]> {
+    return this.repository.findLatestBySource(sourceNames);
+  }
+
+  findFirstRunAt(sourceName: string, since: Date): Promise<Date | null> {
+    return this.repository.findFirstRunAt(sourceName, since);
   }
 }

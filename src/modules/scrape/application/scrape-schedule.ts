@@ -3,6 +3,14 @@ import { Game, GameStatus } from '../../game/domain/entities/game.entity';
 
 /** 매시 정각 스크랩을 돌리는 KST 시각 (17시~다음날 1시). 경기가 없는 날의 기본 주기다. */
 export const EVENING_HOURS = [17, 18, 19, 20, 21, 22, 23, 0, 1];
+/**
+ * 비시즌(앞뒤 일주일 안에 경기가 없음)에는 저녁 회차 중 이 시각에만 일정·순위·시즌 기록을 받는다.
+ * 비시즌에 매시간 돌면 경기 0건이 실패로 쌓이고, 바뀌지 않는 페이지를 하루 9번 요청한다 (KAN-80).
+ */
+export const OFF_SEASON_HOUR = 17;
+/** 가장 이른 경기(14시)보다 앞서 프리뷰(경기 시작 전 데이터)를 미리 받아온다. */
+export const DAILY_PREVIEW_HOUR = 9;
+export const DAILY_ROSTER_HOUR = 18;
 
 /** 경기 시작 이만큼 전부터 경기 시간대로 보고 스크랩한다. */
 const GAME_WINDOW_LEAD_MS = 10 * 60 * 1000;

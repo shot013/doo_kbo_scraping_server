@@ -394,6 +394,7 @@ npm run test           # 전체 테스트
 | GET | `/admin/scrape/sources` | `from`, `to` | `{ from, to, items: [{ sourceName, runCount, successCount, failureCount, successRate, avgMs, maxMs, itemsScraped, lastRunAt, lastStatus }] }` |
 | GET | `/admin/scrape/timeseries` | `from`, `to`, `interval` | `{ interval, items: [{ time, sourceName, runCount, failureCount, avgMs }] }` |
 | GET | `/admin/scrape/errors` | `from`, `to`, `sourceName`, `page`, `limit` | 스크랩 실패 목록 `{ id, sourceName, scrapedAt, httpStatusCode, errorMessage, targetUrl }` (최신순) |
+| GET | `/admin/scrape/status` | - | 지금 기준 수집 상태 `{ checkedAt, inSeason, items: [{ sourceName, schedule: "SCHEDULED"\|"GAME_DAY"\|"MANUAL", state: "OK"\|"STALLED"\|"FAILING"\|"IDLE"\|"MANUAL", lastRunAt, lastStatus, lastSuccessAt, consecutiveFailures, expectedAt, nextExpectedAt }] }` (소스 9개 고정 순서, 기록이 없어도 포함. 판단 기준은 아래) |
 | GET | `/admin/app/meta` | - | `{ collectionStartedAt, appVersions, platforms }` (수집 시작일과 필터 목록) |
 | GET | `/admin/app/starts` | `from`, `to`, `interval` | `{ from, to, interval, totals: { startCount, userCount, newInstallCount, avgDailyUserCount }, items: [{ time, startCount, userCount, newInstallCount }], versions: [{ appVersion, userCount }], osVersions: [{ platform, osVersion, userCount }] }` |
 | GET | `/admin/app/screens` | `from`, `to` | `{ from, to, items: [{ name, viewCount }] }` (내림차순) |
@@ -410,6 +411,7 @@ npm run test           # 전체 테스트
 - `from`/`to`는 ISO 8601. 기본은 최근 24시간, 최대 92일, 형식이 틀리거나 `from >= to`면 400. 응답 시각은 UTC ISO 문자열
 - `interval`은 `hour`\|`day`, 기본은 기간 3일 이하면 `hour` 아니면 `day`. 묶음 경계는 KST
 - 목록은 `{ data, total, page, limit, totalPages }`, `limit` 기본 20·최대 100
+- `/admin/scrape/status`의 `state`는 `MANUAL`(보충 2개) → `IDLE`(박스스코어·문자중계인데 이번 경기일에 대상 경기 — 진행 중/종료 — 가 없음) → `STALLED`(예정 회차 `expectedAt` + 30분이 지났는데 그 뒤 실행 기록 없음) → `FAILING`(마지막 실행 실패, `consecutiveFailures` = 마지막 성공 뒤 실패 수) → `OK`(0건 성공 포함) 순으로 정한다. 예정 회차는 스케줄러와 같은 상수(`scrape-schedule.ts`)로 계산한다: 일정·순위·시즌 기록은 시즌 중 17시~다음날 1시 매시, 비시즌(`inSeason=false`) 매일 17시, 프리뷰 매일 9시, 명단 매일 18시. 박스스코어·문자중계는 대상 경기가 있을 때 저녁 회차이고, 그 경기일 첫 실행 뒤부터(첫 실행 전이면 경기 시작 + 1시간 / + 5시간 뒤 회차부터) 판단한다 (`scrape-status.ts`)
 - `errorRate`는 5xx / 전체, `successRate`는 성공 / 실행. 데이터가 없으면 `null`. `p95Ms`는 응답 시간 구간 히스토그램(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000ms 상한)으로 구한 근삿값
 - `/admin/app/*`은 모두 선택 필터 `appVersion`, `platform`을 받는다. 순위·추이는 1시간 집계에서, 사용자 수(고유 `installId`)는 원본(합계와 `hour` 묶음)이나 한국 날짜별 설치(`day` 묶음, 새 설치 = 처음 본 날, 일평균, 버전·OS 분포)에서 센다. `hour` 묶음의 `newInstallCount`는 0. 시계열은 값이 있는 구간만 내려간다
 - DB: `queryId`는 Postgres queryid(부호 있는 bigint)라 문자열, `query`는 `$1` 자리표시자로 정규화된 SQL(최대 10,000자), `share`는 쿼리 totalMs / 전체 totalMs. `enabled`는 운영 DB에 `pg_stat_statements`가 켜져 있는지. 값은 1시간 단위라 진행 중인 시간은 보이지 않고, `maxMs`는 시간 구간의 실제 최댓값. `sortBy`·`queryId` 형식이 틀리면 400
