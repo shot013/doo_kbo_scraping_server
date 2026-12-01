@@ -12,10 +12,13 @@ import {
   DAILY_PREVIEW_HOUR,
   DAILY_ROSTER_HOUR,
   EVENING_HOURS,
+  NEXT_SEASON_OPENING_MONTHS,
   OFF_SEASON_HOUR,
+  PLAYER_MOVEMENT_HOURS,
   isEveningHourlySlot,
   isInGameWindow,
 } from './scrape-schedule';
+import { PlayerMovementScrapeService } from './player-movement-scrape.service';
 import { ScrapeService } from './scrape.service';
 
 const EVENING_HOURLY_CRON = `0 ${EVENING_HOURS.join(',')} * * *`;
@@ -31,6 +34,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 const DAILY_ROSTER_CRON = `0 ${DAILY_ROSTER_HOUR} * * *`;
 const DAILY_PREVIEW_CRON = `0 ${DAILY_PREVIEW_HOUR} * * *`;
+const PLAYER_MOVEMENT_CRON = `0 ${PLAYER_MOVEMENT_HOURS.join(',')} * * *`;
 const KST_CRON_OPTIONS = { timeZone: 'Asia/Seoul' };
 
 interface MonthTarget {
@@ -50,13 +54,15 @@ export class ScrapeScheduler {
     private readonly scrapeService: ScrapeService,
     private readonly gameService: GameService,
     private readonly seasonService: SeasonService,
+    private readonly playerMovementScrapeService: PlayerMovementScrapeService,
   ) {}
 
   /**
    * 시즌 중에는 매시 정각(17시~다음날 1시)에 이번 달을, 경기 시간대에는 그 경기가 속한 달을 스크랩한다.
    * 자정을 넘겨 끝나는 월말 경기는 다음 달 목록에 없으므로 경기가 속한 달을 따로 요청해야 한다.
-   * 비시즌에는 하루 한 번 이번 달과 다음 달을 받아, 다음 시즌 개막 일정이 미리 DB에 들어오게 한다.
-   * 현재 시즌(SeasonService)이 이 개막 일정으로 넘어가므로 이 확인을 빼면 시즌이 바뀌지 않는다.
+   * 비시즌에는 하루 한 번 이번 달과 다음 달, 다음 시즌의 3·4월을 받아, KBO가 다음 시즌 일정을 발표하면
+   * 그날 DB에 들어오게 한다(앱 비시즌 홈의 개막 카운트다운, KAN-113). 현재 시즌(SeasonService)이
+   * 이 개막 일정으로 넘어가므로 이 확인을 빼면 시즌이 바뀌지 않는다.
    */
   @Cron(HOURLY_CRON, KST_CRON_OPTIONS)
   async scrapeGames(): Promise<void> {
@@ -77,6 +83,11 @@ export class ScrapeScheduler {
         } else if (toKst(now).hour === OFF_SEASON_HOUR) {
           addMonth(months, today, true);
           addMonth(months, firstDayOfNextMonth(today), true);
+          const nextSeason =
+            (await this.seasonService.getCurrentSeasonYear(now)) + 1;
+          for (const month of NEXT_SEASON_OPENING_MONTHS) {
+            addMonth(months, `${nextSeason}-${month}-01`, true);
+          }
         }
       }
       for (const game of await this.findGamesInWindow(now)) {
@@ -143,6 +154,17 @@ export class ScrapeScheduler {
     } catch (error) {
       this.logger.error(
         `scheduled game-preview scrape failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  @Cron(PLAYER_MOVEMENT_CRON, KST_CRON_OPTIONS)
+  async scrapePlayerMovements(): Promise<void> {
+    try {
+      await this.playerMovementScrapeService.scrape();
+    } catch (error) {
+      this.logger.error(
+        `scheduled player-movements scrape failed: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }

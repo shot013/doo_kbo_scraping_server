@@ -11,6 +11,7 @@ import { ScrapeGamePreviewRequestDto } from './dto/scrape-game-preview-request.d
 import { ScrapeGameStatsRequestDto } from './dto/scrape-game-stats-request.dto';
 import { ScrapeRequestDto } from './dto/scrape-request.dto';
 import { ScrapeRosterRequestDto } from './dto/scrape-roster-request.dto';
+import { PlayerMovementScrapeService } from './player-movement-scrape.service';
 import { ScrapeService, ScrapeSummary } from './scrape.service';
 
 @Controller('scrape')
@@ -19,6 +20,7 @@ export class ScrapeController {
   constructor(
     private readonly scrapeService: ScrapeService,
     private readonly seasonService: SeasonService,
+    private readonly playerMovementScrapeService: PlayerMovementScrapeService,
   ) {}
 
   @Post('games')
@@ -76,6 +78,12 @@ export class ScrapeController {
   @Post('roster')
   scrapeRoster(@Body() body?: ScrapeRosterRequestDto): Promise<ScrapeSummary> {
     return this.scrapeService.scrapeRoster(body?.teamCode);
+  }
+
+  /** 올해(1월에는 지난해도) KBO 선수 이동 현황을 받는다. 크론과 같은 동작이다. */
+  @Post('player-movements')
+  scrapePlayerMovements(): Promise<ScrapeSummary> {
+    return this.playerMovementScrapeService.scrape();
   }
 
   @Post('play-by-play')

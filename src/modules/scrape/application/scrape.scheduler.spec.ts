@@ -7,6 +7,7 @@ import {
 } from '../../game/domain/entities/game.entity';
 import { GameFilter } from '../../game/domain/repositories/game.repository';
 import { SeasonService } from '../../game/application/season.service';
+import { PlayerMovementScrapeService } from './player-movement-scrape.service';
 import { ScrapeScheduler } from './scrape.scheduler';
 import { ScrapeService } from './scrape.service';
 
@@ -82,6 +83,7 @@ describe('ScrapeScheduler.scrapeGames', () => {
       { scrapeGames } as unknown as ScrapeService,
       gameService as unknown as GameService,
       seasonServiceStub(season),
+      {} as unknown as PlayerMovementScrapeService,
     );
   });
 
@@ -153,13 +155,15 @@ describe('ScrapeScheduler.scrapeGames', () => {
     expect(scrapeGames.mock.calls).toEqual([[2026, '11', IN_SEASON]]);
   });
 
-  it('비시즌에는 17시에만 이번 달과 다음 달을 0건 허용으로 스크랩한다', async () => {
+  it('비시즌에는 17시에만 이번 달과 다음 달, 다음 시즌 3·4월을 0건 허용으로 스크랩한다', async () => {
     season.inSeason = false;
 
     await runAt('2026-12-31T17:00');
     expect(scrapeGames.mock.calls).toEqual([
       [2026, '12', OFF_SEASON],
       [2027, '01', OFF_SEASON],
+      [2027, '03', OFF_SEASON],
+      [2027, '04', OFF_SEASON],
     ]);
 
     scrapeGames.mockClear();
@@ -177,6 +181,18 @@ describe('ScrapeScheduler.scrapeGames', () => {
 
     expect(scrapeGames.mock.calls).toEqual([
       [2027, '03', IN_SEASON],
+      [2027, '04', OFF_SEASON],
+    ]);
+  });
+
+  it('다음 시즌 개막 달이 이번 달·다음 달과 겹치면 한 번만 받는다', async () => {
+    season.inSeason = false;
+
+    await runAt('2027-02-10T17:00');
+
+    expect(scrapeGames.mock.calls).toEqual([
+      [2027, '02', OFF_SEASON],
+      [2027, '03', OFF_SEASON],
       [2027, '04', OFF_SEASON],
     ]);
   });
@@ -235,6 +251,7 @@ describe('ScrapeScheduler 박스스코어·문자중계 회차', () => {
           }),
       } as unknown as GameService,
       seasonServiceStub({ inSeason: true }),
+      {} as unknown as PlayerMovementScrapeService,
     );
   });
 
@@ -276,6 +293,7 @@ describe('ScrapeScheduler 경기일 (KST)', () => {
           }),
       } as unknown as GameService,
       seasonServiceStub({ inSeason: true }),
+      {} as unknown as PlayerMovementScrapeService,
     );
   });
 
@@ -314,6 +332,7 @@ describe('ScrapeScheduler 순위·시즌 기록 회차', () => {
       { scrapeStandings, scrapeSeasonStats } as unknown as ScrapeService,
       {} as unknown as GameService,
       seasonServiceStub(season),
+      {} as unknown as PlayerMovementScrapeService,
     );
   });
 
@@ -345,6 +364,7 @@ describe('ScrapeScheduler 순위·시즌 기록 회차', () => {
         isInSeason: () => Promise.reject(new Error('db down')),
         getCurrentSeasonYear: () => Promise.resolve(2026),
       } as unknown as SeasonService,
+      {} as unknown as PlayerMovementScrapeService,
     );
 
     await runAt('2026-12-01T18:00');
@@ -361,5 +381,30 @@ describe('ScrapeScheduler 순위·시즌 기록 회차', () => {
     await runAt('2027-04-01T18:00');
 
     expect(scrapeStandings.mock.calls).toEqual([[2027], [2027]]);
+  });
+});
+
+describe('ScrapeScheduler.scrapePlayerMovements', () => {
+  it('선수 이동 현황 수집을 부르고 실패해도 던지지 않는다', async () => {
+    const error = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const scrape = jest
+      .fn<Promise<unknown>, []>()
+      .mockRejectedValue(new Error('kbo down'));
+    const scheduler = new ScrapeScheduler(
+      {} as unknown as ScrapeService,
+      {} as unknown as GameService,
+      seasonServiceStub({ inSeason: false }),
+      { scrape } as unknown as PlayerMovementScrapeService,
+    );
+
+    await expect(scheduler.scrapePlayerMovements()).resolves.toBeUndefined();
+
+    expect(scrape).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('player-movements scrape failed: kbo down'),
+    );
+    jest.restoreAllMocks();
   });
 });

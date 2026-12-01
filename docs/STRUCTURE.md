@@ -24,7 +24,7 @@ flowchart LR
   end
 
   subgraph Sources["스크래핑 대상"]
-    KBO["KBO 공식 사이트<br/>일정 · 순위 · 로스터 · 시즌 기록 · 프리뷰"]
+    KBO["KBO 공식 사이트<br/>일정 · 순위 · 로스터 · 시즌 기록 · 프리뷰 · 선수 이동"]
     NAVER["네이버 스포츠 API<br/>박스스코어 · 문자중계 · 실시간 스코어"]
   end
 
@@ -62,6 +62,7 @@ flowchart TB
     LINE["game-line-scores"]
     HEALTH["scrape-source-health<br/>스크랩 실행 기록"]
     NOTICE["app-notices<br/>진입 차단 공지<br/>앱 조회 + /admin/app-notices"]
+    PMOVE["player-movements<br/>전력 보강 현황<br/>KBO 선수 이동 공시 + 앱 조회"]
   end
 
   subgraph Combine["조합 (테이블 없음)"]
@@ -80,7 +81,8 @@ flowchart TB
   end
 
   SCRAPE --> GAME & STATS & STAND & PLAYERS & PA & SEASON & PREVIEW & EVENTS & LINE
-  SCRAPE --> HEALTH
+  SCRAPE --> HEALTH & PMOVE
+  PMOVE -.->|"시즌 대비 기간"| GAME
   TEAMS --> STAND & GAME & PLAYERS
   RECORDS --> SEASON & PLAYERS & GAME
   STAND & SEASON & PLAYERS -.->|"현재 시즌"| GAME
@@ -90,7 +92,7 @@ flowchart TB
   AUTH -.->|"가드"| SCRAPE & HEALTH & AMET & NOTICE
 ```
 
-`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다. `app-metrics`는 앱이 보내는 이벤트를 받는 공개 API 하나만 있고, 조회는 `admin-metrics`가 맡습니다. 예외로 지금 기준 수집 상태 `GET /admin/scrape/status`(멈춤·연속 실패 판단, KAN-94)는 스케줄러와 같은 회차 상수를 써야 해서 `scrape` 모듈에 있고, `scrape-source-health`의 실행 기록과 `game`의 경기·`SeasonService`를 읽습니다. `app-notices`는 다른 데이터 모듈과 의존이 없고, 앱용 조회 API와 관리자용 관리 API를 한 모듈에 둡니다(관리 API에만 가드). `seasonYear`를 생략한 조회 API와 수집 크론은 `game`의 `SeasonService`로 현재 시즌을 정합니다(경기 일정의 정규시즌 개막일 기준, KAN-80). 점선은 이 의존입니다.
+`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다. `app-metrics`는 앱이 보내는 이벤트를 받는 공개 API 하나만 있고, 조회는 `admin-metrics`가 맡습니다. 예외로 지금 기준 수집 상태 `GET /admin/scrape/status`(멈춤·연속 실패 판단, KAN-94)는 스케줄러와 같은 회차 상수를 써야 해서 `scrape` 모듈에 있고, `scrape-source-health`의 실행 기록과 `game`의 경기·`SeasonService`를 읽습니다. `player-movements`는 KBO 선수 이동 공시를 저장하고 앱에 전력 보강 현황을 내려 주며, "N 시즌 대비" 기간을 한국시리즈 결과로 정하려고 `game`의 경기와 `SeasonService`를 읽습니다(KAN-113). `app-notices`는 다른 데이터 모듈과 의존이 없고, 앱용 조회 API와 관리자용 관리 API를 한 모듈에 둡니다(관리 API에만 가드). `seasonYear`를 생략한 조회 API와 수집 크론은 `game`의 `SeasonService`로 현재 시즌을 정합니다(경기 일정의 정규시즌 개막일 기준, KAN-80). 점선은 이 의존입니다.
 
 ## 3. 폴더 구조
 
@@ -130,7 +132,7 @@ sequenceDiagram
   participant DB as Postgres
 
   alt 자동
-    Cron->>Svc: scrapeGames() 등 (매시 정각, 09시 프리뷰, 18시 로스터)
+    Cron->>Svc: scrapeGames() 등 (매시 정각, 09시 프리뷰, 10·16시 선수 이동, 18시 로스터)
   else 수동 · 백필
     Ops->>Svc: POST /scrape/* (가드 통과 후)
   end
@@ -243,7 +245,35 @@ sequenceDiagram
   N-->>APP: { notice } 또는 { notice: null } (Cache-Control: no-store)
 ```
 
-### 4.7 DB 쿼리 지표 수집
+### 4.7 전력 보강 현황
+
+하루 두 번 KBO 선수 이동 현황 표를 항목별로 받아, 공시 한 줄을 그대로 `player_transactions`에 저장합니다. 같은 줄은 한 번만 남습니다. 앱이 조회하면 그때 "N 시즌 대비" 기간(직전 시즌 한국시리즈 다음 날부터)을 정하고, 공시를 영입·잔류·이탈로 바꿔 돌려줍니다. FA 계약이 잔류인지 이적인지는 그 선수의 FA 자격취득 공시 팀과 맞춰 정하므로, 원본을 저장하고 조회 때 계산합니다.
+
+```mermaid
+sequenceDiagram
+  participant Cron as ScrapeScheduler<br/>(10시 · 16시 KST)
+  participant S as PlayerMovementScrapeService
+  participant KBO as KBO GetTradeList
+  participant M as player-movements
+  participant G as game
+  participant DB as Postgres
+  participant APP as 직관 앱
+
+  Cron->>S: scrape()
+  loop 수집 항목 13개 (1초 간격, 실패 시 한 번 더)
+    S->>KBO: POST bdSc=항목, 올해(1월은 지난해도)
+    KBO-->>S: 날짜 · 항목 · 팀 · 선수(포지션) · 비고
+  end
+  S->>M: upsertMany (날짜·항목·팀·선수·포지션이 같으면 덮어씀)
+  M->>DB: player_transactions
+  APP->>M: GET /player-movements?seasonYear
+  M->>G: 한국시리즈 종료 경기 → 기간 from~to
+  M->>DB: 기간 시작 550일 전부터 공시 읽기
+  M->>M: 트레이드·보상선수·2차 드래프트 → 받은 구단 영입 + 보낸 구단 이탈<br/>FA 계약 → 자격취득 팀과 같으면 잔류, 다르면 영입 + 이탈
+  M-->>APP: { seasonYear, from, to, lastScrapedAt, movements }
+```
+
+### 4.8 DB 쿼리 지표 수집
 
 Postgres가 쿼리 모양별(값을 `$1`로 바꾼 SQL)로 호출 수와 실행 시간을 스스로 세게 하고(`pg_stat_statements`), 서버가 매시 정각에 그 값을 읽어 직전 1시간 몫으로 저장한 뒤 셈을 0으로 되돌립니다. 그래서 한 시간에 쿼리마다 한 줄만 쌓이고, 그 시간의 최대 실행 시간도 정확히 남습니다. 같은 SQL 문장은 따로 한 번만 저장합니다. DB 지표 자신의 저장·조회 쿼리와 시스템 카탈로그·시퀀스 조회(배포 백업), 마이그레이션 러너의 기록 테이블 조회는 앱 기능이 아니라서 저장하지 않고 조회에서도 뺍니다.
 

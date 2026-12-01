@@ -6,6 +6,7 @@ import {
   DAILY_ROSTER_HOUR,
   EVENING_HOURS,
   OFF_SEASON_HOUR,
+  PLAYER_MOVEMENT_HOURS,
 } from './scrape-schedule';
 
 /** 예정 회차가 지나고 이만큼 실행 기록이 없으면 멈춤으로 본다. */
@@ -83,6 +84,11 @@ export const SCRAPE_SOURCES: ScrapeSourceSpec[] = [
     sourceName: 'kbo-player-roster',
     kind: ScrapeScheduleKind.SCHEDULED,
     hours: () => [DAILY_ROSTER_HOUR],
+  },
+  {
+    sourceName: 'kbo-player-movements',
+    kind: ScrapeScheduleKind.SCHEDULED,
+    hours: () => PLAYER_MOVEMENT_HOURS,
   },
   {
     sourceName: 'naver-box-score',
