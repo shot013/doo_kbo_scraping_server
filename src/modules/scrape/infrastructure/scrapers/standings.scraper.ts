@@ -1,10 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as cheerio from 'cheerio';
 import { resolveKboTeam } from '../../../../common/kbo/kbo-team';
+import { assertPageSeason } from './kbo-page-season';
 import { SCRAPE_REQUEST_TIMEOUT_MS } from './scrape-request';
 
 export const STANDINGS_SOURCE_URL =
   'https://www.koreabaseball.com/Record/TeamRank/TeamRank.aspx';
+export const STANDINGS_SEASON_SELECT_ID =
+  'cphContents_cphContents_cphContents_ddlYear';
 
 export interface ScrapedStanding {
   teamCode: string;
@@ -26,7 +29,8 @@ export interface ScrapedStanding {
 export class StandingsScraper {
   private readonly logger = new Logger(StandingsScraper.name);
 
-  async scrape(): Promise<ScrapedStanding[]> {
+  /** 페이지가 보여 주는 시즌이 seasonYear가 아니면 저장하지 않도록 오류를 던진다. */
+  async scrape(seasonYear: number): Promise<ScrapedStanding[]> {
     const response = await fetch(STANDINGS_SOURCE_URL, {
       signal: AbortSignal.timeout(SCRAPE_REQUEST_TIMEOUT_MS),
       headers: { 'User-Agent': 'Mozilla/5.0' },
@@ -37,6 +41,12 @@ export class StandingsScraper {
 
     const html = await response.text();
     const $ = cheerio.load(html);
+    assertPageSeason(
+      $,
+      STANDINGS_SEASON_SELECT_ID,
+      seasonYear,
+      'KBO standings',
+    );
     const standings: ScrapedStanding[] = [];
 
     $('table.tData')

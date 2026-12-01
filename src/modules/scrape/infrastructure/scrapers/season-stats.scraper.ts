@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import * as cheerio from 'cheerio';
 import { parseInningsPitched } from '../../../../common/kbo/innings';
 import { KBO_TEAMS, resolveKboTeam } from '../../../../common/kbo/kbo-team';
+import { assertPageSeason } from './kbo-page-season';
 import { SCRAPE_REQUEST_TIMEOUT_MS } from './scrape-request';
 
 export const SEASON_HITTER_SOURCE_URL =
@@ -11,6 +12,7 @@ export const SEASON_PITCHER_SOURCE_URL =
 
 const FORM_PREFIX = 'ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$';
 const FORM_ID_PREFIX = 'cphContents_cphContents_cphContents_';
+export const SEASON_STATS_SEASON_SELECT_ID = `${FORM_ID_PREFIX}ddlSeason_ddlSeason`;
 
 export interface ScrapedSeasonBattingStat {
   teamCode: string;
@@ -67,14 +69,18 @@ export interface ScrapedSeasonPitchingStat {
 export class SeasonStatsScraper {
   private readonly logger = new Logger(SeasonStatsScraper.name);
 
-  async scrapeBatting(): Promise<ScrapedSeasonBattingStat[]> {
+  async scrapeBatting(seasonYear: number): Promise<ScrapedSeasonBattingStat[]> {
     const stats: ScrapedSeasonBattingStat[] = [];
 
     for (const [index, team] of KBO_TEAMS.entries()) {
       if (index > 0) {
         await delay(500);
       }
-      const $ = await this.fetchTeamTable(SEASON_HITTER_SOURCE_URL, team.code);
+      const $ = await this.fetchTeamTable(
+        SEASON_HITTER_SOURCE_URL,
+        team.code,
+        seasonYear,
+      );
       this.parseBattingRows($, stats);
     }
 
@@ -149,8 +155,11 @@ export class SeasonStatsScraper {
    * team-local rank가 아니라 이 목록에 포함된 선수만 "규정타석 충족"으로 표시하기 위해
    * teamCode+선수명 키만 뽑아 쓴다.
    */
-  async scrapeQualifiedBattingKeys(): Promise<Set<string>> {
-    const $ = await this.fetchDefaultTable(SEASON_HITTER_SOURCE_URL);
+  async scrapeQualifiedBattingKeys(seasonYear: number): Promise<Set<string>> {
+    const $ = await this.fetchDefaultTable(
+      SEASON_HITTER_SOURCE_URL,
+      seasonYear,
+    );
     const stats: ScrapedSeasonBattingStat[] = [];
     this.parseBattingRows($, stats);
     return new Set(
@@ -161,8 +170,11 @@ export class SeasonStatsScraper {
   /**
    * 규정이닝을 충족한 투수만 골라내는 pitching 버전. {@link scrapeQualifiedBattingKeys} 참고.
    */
-  async scrapeQualifiedPitchingKeys(): Promise<Set<string>> {
-    const $ = await this.fetchDefaultTable(SEASON_PITCHER_SOURCE_URL);
+  async scrapeQualifiedPitchingKeys(seasonYear: number): Promise<Set<string>> {
+    const $ = await this.fetchDefaultTable(
+      SEASON_PITCHER_SOURCE_URL,
+      seasonYear,
+    );
     const stats: ScrapedSeasonPitchingStat[] = [];
     this.parsePitchingRows($, stats);
     return new Set(
@@ -170,7 +182,10 @@ export class SeasonStatsScraper {
     );
   }
 
-  private async fetchDefaultTable(url: string): Promise<cheerio.CheerioAPI> {
+  private async fetchDefaultTable(
+    url: string,
+    seasonYear: number,
+  ): Promise<cheerio.CheerioAPI> {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(SCRAPE_REQUEST_TIMEOUT_MS),
       headers: { 'User-Agent': 'Mozilla/5.0' },
@@ -178,17 +193,30 @@ export class SeasonStatsScraper {
     if (!response.ok) {
       throw new Error(`KBO season stats request failed: ${response.status}`);
     }
-    return cheerio.load(await response.text());
+    const $ = cheerio.load(await response.text());
+    assertPageSeason(
+      $,
+      SEASON_STATS_SEASON_SELECT_ID,
+      seasonYear,
+      'KBO season stats',
+    );
+    return $;
   }
 
-  async scrapePitching(): Promise<ScrapedSeasonPitchingStat[]> {
+  async scrapePitching(
+    seasonYear: number,
+  ): Promise<ScrapedSeasonPitchingStat[]> {
     const stats: ScrapedSeasonPitchingStat[] = [];
 
     for (const [index, team] of KBO_TEAMS.entries()) {
       if (index > 0) {
         await delay(500);
       }
-      const $ = await this.fetchTeamTable(SEASON_PITCHER_SOURCE_URL, team.code);
+      const $ = await this.fetchTeamTable(
+        SEASON_PITCHER_SOURCE_URL,
+        team.code,
+        seasonYear,
+      );
       this.parsePitchingRows($, stats);
     }
 
@@ -288,6 +316,7 @@ export class SeasonStatsScraper {
   private async fetchTeamTable(
     url: string,
     teamCode: string,
+    seasonYear: number,
   ): Promise<cheerio.CheerioAPI> {
     const getResponse = await fetch(url, {
       signal: AbortSignal.timeout(SCRAPE_REQUEST_TIMEOUT_MS),
@@ -354,7 +383,14 @@ export class SeasonStatsScraper {
       );
     }
     const postHtml = await postResponse.text();
-    return cheerio.load(postHtml);
+    const $post = cheerio.load(postHtml);
+    assertPageSeason(
+      $post,
+      SEASON_STATS_SEASON_SELECT_ID,
+      seasonYear,
+      'KBO season stats',
+    );
+    return $post;
   }
 }
 

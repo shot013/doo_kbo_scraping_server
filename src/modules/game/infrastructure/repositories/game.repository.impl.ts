@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsWhere, Repository } from 'typeorm';
+import { Between, FindOptionsWhere, Repository } from 'typeorm';
 import {
   buildPaginatedResult,
   normalizePagination,
@@ -16,6 +16,7 @@ import {
   GameFilter,
   GameRepository,
   GameSortField,
+  SeasonOpenerRow,
   TeamRunsAggregate,
 } from '../../domain/repositories/game.repository';
 import { GameOrmEntity } from '../orm/game.orm-entity';
@@ -27,6 +28,11 @@ const SORT_FIELD_MAP: Record<GameSortField, keyof GameOrmEntity> = {
   homeScore: 'homeScore',
   awayScore: 'awayScore',
 };
+
+interface RawSeasonOpenerRow {
+  seasonYear: number | string;
+  firstGameDate: string | Date;
+}
 
 interface RawTeamRunsAggregateRow {
   teamCode: string;
@@ -148,5 +154,20 @@ export class GameRepositoryImpl implements GameRepository {
 
   private toOrm(game: Game): GameOrmEntity {
     return Object.assign(new GameOrmEntity(), game);
+  }
+
+  async findSeasonOpeners(): Promise<SeasonOpenerRow[]> {
+    const rows = await this.ormRepository.query<RawSeasonOpenerRow[]>(
+      `SELECT season_year AS "seasonYear", to_char(MIN(game_date), 'YYYY-MM-DD') AS "firstGameDate"
+       FROM games WHERE series = 'REGULAR' GROUP BY season_year`,
+    );
+    return rows.map((row) => ({
+      seasonYear: Number(row.seasonYear),
+      firstGameDate: String(row.firstGameDate),
+    }));
+  }
+
+  countBetween(from: string, to: string): Promise<number> {
+    return this.ormRepository.count({ where: { gameDate: Between(from, to) } });
   }
 }

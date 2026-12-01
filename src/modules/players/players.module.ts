@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { GameModule } from '../game/game.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { GameStatsModule } from '../game-stats/game-stats.module';
 import { PlateAppearancesModule } from '../plate-appearances/plate-appearances.module';
@@ -11,6 +12,7 @@ import { PlayerRepositoryImpl } from './infrastructure/repositories/player.repos
 
 @Module({
   imports: [
+    GameModule,
     TypeOrmModule.forFeature([PlayerOrmEntity]),
     SeasonStatsModule,
     GameStatsModule,

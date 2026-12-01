@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { GameModule } from '../game/game.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { SeasonBattingStatService } from './application/season-batting-stat.service';
 import { SeasonPitchingStatService } from './application/season-pitching-stat.service';
@@ -12,6 +13,7 @@ import { SeasonPitchingStatRepositoryImpl } from './infrastructure/repositories/
 
 @Module({
   imports: [
+    GameModule,
     TypeOrmModule.forFeature([
       SeasonBattingStatOrmEntity,
       SeasonPitchingStatOrmEntity,
