@@ -341,6 +341,19 @@ npm run test           # 전체 테스트
 - `seasonYear` 미지정 시 현재 시즌. `game-stats`를 시즌 단위로 집계해 만듦
 - 각 리더보드 항목에는 `playerId`가 포함됨(`players` 테이블에서 팀코드+이름으로 매칭; 매칭 실패 시 `null`)
 
+### Player Movements (`src/modules/player-movements`) — 전력 보강 현황
+
+| Method | Path | Query | 설명 |
+| --- | --- | --- | --- |
+| GET | `/player-movements` | `seasonYear`(선택, 양의 정수), `page`, `limit`(기본 1000 = `MAX_LIMIT`) | 한 시즌 대비 기간의 KBO 선수 이동. `{ seasonYear, from, to, lastScrapedAt, movements: [{ id, date, teamCode, direction, type, playerName, position, otherTeamCode, major, detail }], total, page, limit, totalPages }`. 인증 없음. `limit`을 주지 않으면 시즌 전체(수백 줄)가 한 쪽에 담김 |
+
+- `seasonYear` 미지정 시 대비 중인 시즌: 현재 시즌의 한국시리즈가 끝난(한 팀이 4승) 다음 날부터 다음 해, 그전에는 현재 시즌
+- 기간: `from` = 직전 시즌 한국시리즈 마지막 경기 다음 날(모르면 직전 해 11월 1일), `to` = 그 시즌 한국시리즈 마지막 경기일(안 끝났으면 `null`). `movements`는 날짜 최신순, 같은 날은 공시 순서
+- `direction`: `in`(영입) \| `stay`(잔류) \| `out`(이탈) \| `null`(잔류·이적을 정하지 못한 FA 계약). `type`: `fa` \| `trade` \| `second_draft` \| `compensation` \| `release` \| `voluntary_retire` \| `military`. `major`는 앞의 넷이면 `true`
+- 변환: 트레이드·트레이드(웨이버)·2차 드래프트·FA 보상선수는 비고("키움→롯데")로 받은 구단 `in`과 보낸 구단 `out` 두 항목을 만든다. FA 계약·해외 복귀 FA 계약은 계약일 이전 550일 안의 같은 선수 FA 자격취득(같은 포지션 우선)과 팀이 같으면 `stay`, 다르면 계약 구단 `in` + 원 구단 `out`, 없으면 `null`(해외 복귀 FA는 `in`). 자유계약선수·웨이버·군보류 자유계약선수·자유계약선수-참가활동정지는 `release`, 임의해지는 `voluntary_retire`, 군보류는 `military`(모두 `out`). FA 자격취득은 판단에만 쓰고 내려 주지 않는다. 신인 지명권 트레이드는 `playerName` "신인 지명권", `position` "지명권", `detail`에 "2027 신인드래프트 3R"
+- `lastScrapedAt`: 마지막으로 수집에 성공해 저장한 시각(없으면 `null`). 저장: `player_transactions`(KBO 원본 공시 한 줄씩). 잘못 들어온 줄은 관리 화면 없이 DB에서 직접 고친다. 명세 원문은 지라 KAN-113 댓글
+- 다음 시즌 개막일은 새 API 없이 `GET /games?seasonYear=<다음 시즌>&series=REGULAR&sortBy=scheduledAt&limit=10`의 첫 `gameDate`로 본다
+
 ### Scrape (`src/modules/scrape`) — 관리자 인증 필요
 
 | Method | Path | Query/Body | 설명 | 스케줄러 등록 |
@@ -351,12 +364,13 @@ npm run test           # 전체 테스트
 | POST | `/scrape/game-stats` | body: `gameId`(필수) | 특정 경기의 선수 기록 스크래핑 실행 (점수표는 저장하지 않음) | O (17시~다음날 1시, 매 정시 — 당일 경기 중 `IN_PROGRESS` 상태만 자동 대상. 종료 경기의 박스스코어는 `/scrape/play-by-play` 회차가 함께 저장) |
 | POST | `/scrape/game-stats/backfill` | body: `seasonYear`(미지정 시 현재 시즌) | 시즌 전체 `FINISHED` 경기의 박스스코어를 재스크랩(upsert)해 백필 | X (일회성/수동 트리거) |
 | POST | `/scrape/roster` | body: `teamCode`(미지정 시 전체 팀) | 팀 로스터(포지션/등번호/출신교) 스크래핑 실행 | O (매일 18:00 KST) |
+| POST | `/scrape/player-movements` | - | 올해(1월에는 지난해도) KBO 선수 이동 현황의 수집 항목 13개를 받아 `player_transactions`에 저장 | O (매일 10:00, 16:00 KST) |
 | POST | `/scrape/play-by-play` | body: `gameId`(필수) | 특정 경기의 박스스코어, 타석 단위 문자중계(타자-투수 매치업/결과), 경기 이벤트(득점·교체), 점수표를 차례로 스크래핑·저장. 응답의 `itemsScraped`는 저장한 타석 수 | O (17시~다음날 1시, 매 정시 — 당일 경기 중 `FINISHED` 상태만 자동 대상) |
 | POST | `/scrape/play-by-play/backfill` | body: `seasonYear`(미지정 시 현재 시즌) | 시즌 전체 `FINISHED` 경기를 `/scrape/play-by-play`와 같은 흐름으로 재스크랩해 백필 (경기 요약 백필도 이것 하나로 됨) | X (일회성/수동 트리거) |
 
 - `/scrape/games` 스케줄러는 매시 정각에 깨어나 아래 경우에만 실제로 스크랩함 (`scrape.scheduler.ts`, `scrape-schedule.ts`). 이전 회차가 아직 끝나지 않았으면 그 회차는 건너뜀
   - 시즌 중(어제~7일 뒤에 경기가 있음) 17시~다음날 1시: 이번 달 (경기가 없는 날의 기본 주기)
-  - 비시즌 매일 17시: 이번 달과 다음 달. 다음 시즌 개막 일정을 미리 받아 현재 시즌이 넘어가게 하며, 경기 0건은 실패가 아닌 0건 성공으로 남김
+  - 비시즌 매일 17시: 이번 달과 다음 달, 다음 시즌(현재 시즌 + 1)의 3월·4월. KBO가 다음 시즌 일정을 발표하면 그날 들어와 앱 비시즌 홈의 개막 카운트다운에 쓰이고 현재 시즌이 넘어가게 하며, 경기 0건은 실패가 아닌 0건 성공으로 남김
   - 경기 시간대: 오늘·어제(KST) 경기 중 시작 10분 전부터 `FINISHED`가 될 때까지(취소·연기 제외, 시작 후 최대 6시간)인 경기가 있으면 그 경기가 속한 달. 자정을 넘겨 끝나는 월말 경기도 해당 월로 갱신됨
 - 시즌 기록(`/scrape/season-stats`) 스케줄도 순위와 같이 시즌 중 매 저녁 정시, 비시즌 매일 17시에만 돌고, KBO 페이지의 시즌이 다르면 저장하지 않음
 - 경기 대상 날짜(프리뷰·박스스코어·문자중계)는 KST 새벽 6시에 바뀌는 경기일로 고름 (자정 넘어 0~1시 회차는 전날 경기)
@@ -470,6 +484,7 @@ Controller (application/*.controller.ts)
 
 예: `GET /games` → `GameController.findAll` → `GameService.findAll` → `GAME_REPOSITORY` 토큰으로 주입된 구현체가 쿼리 실행 → ORM 결과를 domain `Game` 엔티티로 변환해 페이지네이션 응답으로 반환. `Game Stats`/`Standings`/`Scrape Source Health` 조회도 동일한 구조입니다.
 
+- `GET /player-movements`는 `PlayerMovementsController` → `PlayerMovementsService`가 `GameService.findAll()`(한국시리즈 종료 경기)로 시즌 대비 기간을 정하고 → `PLAYER_TRANSACTION_REPOSITORY` 구현체가 기간 시작 550일 전부터의 공시를 한 번에 읽어 → domain `toPlayerMovements()`가 기간 안의 공시를 영입·잔류·이탈 항목으로 바꿈(앞쪽 FA 자격취득은 FA 판단에만 씀)
 - `GET /app-notices/active`는 `AppNoticesController` → `AppNoticesService` → `APP_NOTICE_REPOSITORY` 구현체가 켜진 공지만 읽고 → domain `selectActiveNotice()`가 기간·버전·우선순위로 하나를 고름. 관리자 API(`AdminAppNoticesController`, `AdminAuthGuard`)는 `parseNoticePatch()`로 보낸 필드를 검증하고 `mergeNotice()`로 기존 값과 합쳐 저장
 - `POST /app-events`는 앱이 직접 호출하는 쓰기 API입니다. `AppEventsController`가 호출 빈도를 세고 묶음 모양을 본 뒤 → `AppEventsService`가 이벤트별로 형식을 걸러 `APP_METRICS_REPOSITORY` 구현체로 한 번에 insert(`eventId` 충돌은 건너뜀) → 새로 저장된 이벤트만 `AppMetricsCollector`가 메모리에서 1시간 구간별로 합산해 1분마다 집계 테이블에 씀
 
@@ -508,6 +523,7 @@ ScrapeController (application/scrape.controller.ts)
   2. 0.3초 뒤 `PlayByPlayScraper`가 문자중계(`/relay?inning=N`)를 1회부터 빈 응답이 나올 때까지 0.3초 간격으로 받는다. 타석 결과(득점 없음 `type 13`, 득점 `type 23`)는 `PlateAppearanceService.upsertMany()`로, 경기 이벤트는 `GameEventService.replaceByGameId()`로 경기 단위 교체 저장. 이벤트의 아웃·주자·점수는 그 이벤트를 반영한 뒤의 값이고, 득점 타석은 이어진 주자 이동까지 반영한다. 교체 문구의 선수 이름은 1의 박스스코어로 id를 맞춘다(박스스코어 요청이 실패하면 저장된 `game_stats`로 대신)
   3. 경기가 `FINISHED`이고 1·2가 모두 저장됐을 때만 `GameLineScoreService.upsertMany()`로 점수표를 저장. 이벤트가 하나도 없으면 기존 이벤트를 지우지 않고 점수표도 건너뛴다
 - `POST /scrape/play-by-play/backfill`: `body.seasonYear`의 `FINISHED` 경기 전체를 경기당 2초 텀을 두고 순회하며 `/scrape/play-by-play`와 같은 흐름(`ScrapeService.scrapeAndSavePlayByPlay()`)을 실행. 경기 단위 실패는 warn 로그만 남기고 계속 진행
+- `POST /scrape/player-movements`: `ScrapeService`를 거치지 않고 `PlayerMovementScrapeService`가 맡는다. `PlayerTransactionScraper`가 KBO 선수 이동 현황 페이지(`Player/Trade.aspx`)의 표를 채우는 `GetTradeList`를 수집 항목(`bdSc` 2·3·7·8·10~17·24)마다 차례로 1초 간격, 한 번에 100줄로 호출한다(항목을 비우면 KBO가 오류를 내서 항목마다 요청). 요청이 실패하면 3초 뒤 한 번 더 시도하고, 그래도 실패하면 아무것도 저장하지 않고 `FAILURE`로 남긴다. 날짜·항목·팀(코드)·선수·포지션이 같은 줄은 한 번만 남기고 `PlayerMovementsService.upsertMany()` → 건별 폴백 순으로 저장(같은 줄은 비고·`updated_at`만 덮어씀). 날짜·팀을 읽지 못한 줄은 건너뛰고 warn 로그
 - `POST /scrape/roster`: `RosterScraper`가 `Player/Search.aspx` 폼 postback으로 팀별 선수 목록(포지션/등번호/출신교)을 요청·파싱 → `PlayerService.upsert()`. `body.teamCode` 미지정 시 전체 팀 순회
 
 두 백필(`/scrape/game-stats/backfill`, `/scrape/play-by-play/backfill`)을 제외한 나머지 스크래핑 API는 실패하면(빈 결과 포함) `scrape-source-health`에 `FAILURE`로 기록되고 예외가 컨트롤러까지 그대로 전파됩니다(500 응답). 백필은 대상 시즌에 `FINISHED` 경기가 하나도 없을 때만 이렇게 실패하고, 개별 경기 실패는 삼켜서 계속 진행합니다.

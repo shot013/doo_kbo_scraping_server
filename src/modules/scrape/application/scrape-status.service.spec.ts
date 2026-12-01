@@ -53,11 +53,11 @@ describe('ScrapeStatusService', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  it('소스 9개를 모두 보내고, 기록이 없는 소스도 포함한다', async () => {
+  it('소스 10개를 모두 보내고, 기록이 없는 소스도 포함한다', async () => {
     const result = await service.getStatus(kst('2026-12-01T18:00'));
 
     expect(result.inSeason).toBe(false);
-    expect(result.items).toHaveLength(9);
+    expect(result.items).toHaveLength(10);
     const byName = new Map(result.items.map((item) => [item.sourceName, item]));
     expect(byName.get('kbo-team-rank')?.state).toBe(ScrapeSourceState.OK);
     expect(byName.get('kbo-player-roster')?.lastRunAt).toBeNull();

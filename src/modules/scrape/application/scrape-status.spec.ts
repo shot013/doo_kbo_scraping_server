@@ -48,13 +48,14 @@ const boxScore = source<ScrapeScheduleKind.GAME_DAY>('naver-box-score');
 const playByPlay = source<ScrapeScheduleKind.GAME_DAY>('naver-play-by-play');
 
 describe('SCRAPE_SOURCES', () => {
-  it('보충 2개를 포함해 소스 9개를 고정 순서로 둔다', () => {
+  it('보충 2개를 포함해 소스 10개를 고정 순서로 둔다', () => {
     expect(SCRAPE_SOURCES.map((item) => item.sourceName)).toEqual([
       'kbo-schedule',
       'kbo-team-rank',
       'kbo-season-stats',
       'kbo-game-preview',
       'kbo-player-roster',
+      'kbo-player-movements',
       'naver-box-score',
       'naver-play-by-play',
       'naver-box-score-backfill',
