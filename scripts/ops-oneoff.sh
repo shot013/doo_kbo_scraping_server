@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# One-off read-only diagnostics (not for merge): KAN-100 post-deploy check of app notices API.
+# One-off read-only diagnostics (not for merge): app usage by screen/action for off-season planning.
 main() {
 cd ~/doo_kbo_scraping_server || exit 1
-KEY=$(grep '^ADMIN_API_KEY=' .env | cut -d= -f2- | tr -d "'")
-echo "== deployed"; git log --oneline -1
-echo "== GET /app-notices/active"
-curl -s -i 'http://localhost:3651/app-notices/active?platform=android&appVersion=2.1.0' | grep -iE '^HTTP|^cache-control|notice'; echo
-echo "== GET /app-notices/active?platform=web (expect 400)"
-curl -s -w '\nHTTP %{http_code}\n' 'http://localhost:3651/app-notices/active?platform=web'; echo
-echo "== GET /admin/app-notices without key (expect 401)"
-curl -s -o /dev/null -w 'HTTP %{http_code}\n' 'http://localhost:3651/admin/app-notices'
-echo "== GET /admin/app-notices with key"
-curl -s -w '\nHTTP %{http_code}\n' -H "X-Admin-Key: $KEY" 'http://localhost:3651/admin/app-notices'; echo
-echo "== table and migration"
-docker compose -f docker-compose.prod.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*) FROM app_notices" -c "SELECT name FROM migrations ORDER BY id DESC LIMIT 2"'
-echo "== app errors since deploy"
-docker compose -f docker-compose.prod.yml logs --since 15m --no-color app | grep -iE 'error|exception' | tail -10
-echo "== memory"; docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+q() { docker compose -f docker-compose.prod.yml exec -T postgres sh -c "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -c \"$1\""; }
+echo "== range and totals"
+q "SELECT min(occurred_at), max(occurred_at), count(*), count(DISTINCT install_id) AS installs, count(DISTINCT session_id) AS sessions FROM app_events"
+echo "== by day (KST) and type"
+q "SELECT (occurred_at AT TIME ZONE 'Asia/Seoul')::date AS day, event_type, count(*), count(DISTINCT install_id) AS installs FROM app_events WHERE occurred_at > now() - interval '30 days' GROUP BY 1,2 ORDER BY 1,2"
+echo "== by version"
+q "SELECT app_version, platform, count(*), count(DISTINCT install_id) AS installs FROM app_events WHERE occurred_at > now() - interval '30 days' GROUP BY 1,2 ORDER BY 3 DESC"
+echo "== screens/actions last 30 days"
+q "SELECT event_type, name, count(*), count(DISTINCT install_id) AS installs, count(DISTINCT session_id) AS sessions FROM app_events WHERE occurred_at > now() - interval '30 days' GROUP BY 1,2 ORDER BY 1, 3 DESC LIMIT 80"
+echo "== screen routes last 30 days"
+q "SELECT name, route, count(*) FROM app_events WHERE occurred_at > now() - interval '30 days' AND event_type IN ('screen','tab') GROUP BY 1,2 ORDER BY 3 DESC LIMIT 40"
+echo "== action params (source) last 30 days"
+q "SELECT name, params->>'source' AS source, count(*) FROM app_events WHERE occurred_at > now() - interval '30 days' AND event_type = 'action' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 40"
+echo "== games: last finished and next scheduled"
+q "SELECT season_year, series, status, min(game_date), max(game_date), count(*) FROM games WHERE season_year >= 2026 GROUP BY 1,2,3 ORDER BY 1,2,3"
 }
 main </dev/null
