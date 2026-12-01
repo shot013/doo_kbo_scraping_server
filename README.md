@@ -461,6 +461,7 @@ Controller (application/*.controller.ts)
 - `GET /teams`, `GET /teams/:code`: `TeamsService`가 `StandingService`(순위/승패) + `GameService.getRecentForm()`(최근 5경기 폼) + `PlayerService`(로스터, 상세 조회 시)를 조합
 - `GET /players`, `GET /players/:id`: `PlayerService` → `PLAYER_REPOSITORY` 구현체가 조회, 시즌 대표 기록은 `SeasonBattingStatService`/`SeasonPitchingStatService`(팀코드+이름 매칭)로 붙임. `GET /players/:id`의 `vsTeamStats`는 `GameStatService.findOpponentBattingSplits()`/`findOpponentPitchingSplits()`가 `game_stats.player_id`로 필터링해 `games` 테이블과 조인, 상대팀(`CASE WHEN gs.team_code = g.home_team_code THEN away ELSE home`)별로 GROUP BY 집계
 - `GET /records/batters`, `GET /records/pitchers`: `RecordsService`가 `SeasonBattingStatService`/`SeasonPitchingStatService`로 시즌 집계 리더보드를 만들고, `PlayerService.findAllPlayers()`(팀코드+이름 매칭)로 각 항목에 `playerId`를 붙임
+- 리더보드에는 규정 충족 선수만 나온다. 규정 여부는 `/scrape/season-stats`가 저장할 때 순위의 팀 경기 수로 판정한다: 타자 타석 ≥ 팀 경기 수 × 3.1(소수점 버림), 투수 이닝 ≥ 팀 경기 수. 이번에 갱신되지 않은 기존 행도 다시 판정하고, 경기를 치렀는데 0명이면 기존 값을 유지하고 수집 상태에 경고를 남긴다
 - `GET /game-results/recent`: `GameResultService`가 `GameService`(해당 날짜 종료 경기 목록) + `GameStatService.findByGameIds()`(경기별 박스스코어)를 조합해 베스트 활약 타자·투수 기록을 계산
 - `GET /game-summaries/:gameId`: `GameSummaryService`가 `GameService.findById()`(홈·원정 팀, 없으면 404) → `GameLineScoreService.findByGameId()`(점수표, 없으면 404) → `GameEventService.findByGameId()`(문자중계 이벤트) + `GameStatService.findByGameIds()`(박스스코어 투수 기록, 선수 이름)를 읽고, `application/builders/`의 순수 함수로 득점 장면·투수 등판 상황·대타 결과를 계산
 

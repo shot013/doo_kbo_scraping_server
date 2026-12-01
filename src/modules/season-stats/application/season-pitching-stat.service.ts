@@ -26,4 +26,8 @@ export class SeasonPitchingStatService {
   upsertMany(stats: SeasonPitchingStat[]): Promise<void> {
     return this.seasonPitchingStatRepository.upsertMany(stats);
   }
+
+  setQualified(ids: number[], qualified: boolean): Promise<void> {
+    return this.seasonPitchingStatRepository.setQualified(ids, qualified);
+  }
 }
