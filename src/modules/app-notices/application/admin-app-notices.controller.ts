@@ -5,11 +5,16 @@ import {
   HttpCode,
   Param,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { parsePositiveIntQuery } from '../../../common/http/query-params';
 import { AdminAuthGuard } from '../../admin-auth/application/admin-auth.guard';
-import { AdminAppNotice, AppNoticesService } from './app-notices.service';
+import {
+  AdminAppNotice,
+  AdminAppNoticeList,
+  AppNoticesService,
+} from './app-notices.service';
 
 function parseId(id: string): number {
   return parsePositiveIntQuery('id', id) as number;
@@ -22,8 +27,14 @@ export class AdminAppNoticesController {
   constructor(private readonly service: AppNoticesService) {}
 
   @Get()
-  async list(): Promise<{ serverTime: string; items: AdminAppNotice[] }> {
-    return this.service.list();
+  async list(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ): Promise<AdminAppNoticeList> {
+    return this.service.list({
+      page: parsePositiveIntQuery('page', page),
+      limit: parsePositiveIntQuery('limit', limit),
+    });
   }
 
   @Post()

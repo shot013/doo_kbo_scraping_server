@@ -379,7 +379,7 @@ npm run test           # 전체 테스트
 | Method | Path | Query/Body | 설명 |
 | --- | --- | --- | --- |
 | GET | `/app-notices/active` | `platform`(`android`\|`ios`, 선택), `appVersion`(예 `2.1.0`, 선택) | 앱이 열릴 때 띄울 공지 하나. `{ notice: null }` 또는 `{ notice: { id, type, title, message, startsAt, endsAt } }`. 인증 없음, `Cache-Control: no-store` |
-| GET | `/admin/app-notices` | - | `{ serverTime, items: [{ id, type, title, message, enabled, startsAt, endsAt, minVersion, status, createdAt, updatedAt }] }` (최근 수정순, 전체). 관리자 인증 필요 |
+| GET | `/admin/app-notices` | `page`, `limit`(기본 20) | `{ serverTime, data: [{ id, type, title, message, enabled, startsAt, endsAt, minVersion, status, createdAt, updatedAt }], total, page, limit, totalPages }` (최근 수정순). 관리자 인증 필요 |
 | POST | `/admin/app-notices` | body: `type`, `title`, `message`(필수), `enabled`(기본 false), `startsAt`, `endsAt`, `minVersion` | 공지 등록. 201 공지 객체. 관리자 인증 필요 |
 | POST | `/admin/app-notices/:id` | body: 위 필드 중 바꿀 것만 | 공지 수정(켜기·끄기 포함). 200 공지 객체, 없는 id는 404. 관리자 인증 필요 |
 | POST | `/admin/app-notices/:id/delete` | - | 공지 삭제. 200 `{ id, deleted: true }`, 없는 id는 404. 관리자 인증 필요 |

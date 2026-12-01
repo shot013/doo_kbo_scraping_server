@@ -23,7 +23,7 @@ const maintenance: AppNoticeData = {
 describe('AppNoticesService', () => {
   function setup(notices: AppNotice[] = []) {
     const repo = {
-      findAll: jest.fn().mockResolvedValue(notices),
+      findPage: jest.fn().mockResolvedValue([notices, notices.length]),
       findEnabled: jest
         .fn()
         .mockResolvedValue(notices.filter((n) => n.enabled)),
@@ -73,18 +73,25 @@ describe('AppNoticesService', () => {
     });
   });
 
-  it('lists notices with the computed status', async () => {
-    const { service } = setup([
+  it('lists a page of notices with the computed status', async () => {
+    const { repo, service } = setup([
       stored(maintenance, 1),
       stored({ ...maintenance, enabled: false }, 2),
     ]);
-    const result = await service.list(now);
-    expect(result.serverTime).toBe(now.toISOString());
-    expect(result.items.map((n) => [n.id, n.status])).toEqual([
+    const result = await service.list({ page: 2, limit: 10 }, now);
+    expect(repo.findPage).toHaveBeenCalledWith(10, 10);
+    expect(result).toMatchObject({
+      serverTime: now.toISOString(),
+      total: 2,
+      page: 2,
+      limit: 10,
+      totalPages: 1,
+    });
+    expect(result.data.map((n) => [n.id, n.status])).toEqual([
       [1, 'active'],
       [2, 'off'],
     ]);
-    expect(result.items[0]).toMatchObject({
+    expect(result.data[0]).toMatchObject({
       enabled: true,
       minVersion: null,
       createdAt: created.toISOString(),

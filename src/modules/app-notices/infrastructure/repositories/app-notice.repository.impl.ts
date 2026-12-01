@@ -13,11 +13,13 @@ export class AppNoticeRepositoryImpl implements AppNoticeRepository {
     private readonly ormRepository: Repository<AppNoticeOrmEntity>,
   ) {}
 
-  async findAll(): Promise<AppNotice[]> {
-    const rows = await this.ormRepository.find({
+  async findPage(skip: number, take: number): Promise<[AppNotice[], number]> {
+    const [rows, total] = await this.ormRepository.findAndCount({
       order: { updatedAt: 'DESC', id: 'DESC' },
+      skip,
+      take,
     });
-    return rows.map((row) => this.toDomain(row));
+    return [rows.map((row) => this.toDomain(row)), total];
   }
 
   async findEnabled(): Promise<AppNotice[]> {

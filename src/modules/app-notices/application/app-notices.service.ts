@@ -5,6 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  buildPaginatedResult,
+  normalizePagination,
+  PaginatedResult,
+  PaginationParams,
+} from '../../../common/pagination/pagination';
+import {
   AppNoticeData,
   mergeNotice,
   noticeStatus,
@@ -39,6 +45,10 @@ export interface AdminAppNotice extends PublicAppNotice {
   updatedAt: string;
 }
 
+export interface AdminAppNoticeList extends PaginatedResult<AdminAppNotice> {
+  serverTime: string;
+}
+
 @Injectable()
 export class AppNoticesService {
   constructor(
@@ -56,12 +66,19 @@ export class AppNoticesService {
   }
 
   async list(
+    params: PaginationParams = {},
     now: Date = new Date(),
-  ): Promise<{ serverTime: string; items: AdminAppNotice[] }> {
-    const notices = await this.repository.findAll();
+  ): Promise<AdminAppNoticeList> {
+    const { page, limit, skip } = normalizePagination(params);
+    const [notices, total] = await this.repository.findPage(skip, limit);
     return {
       serverTime: now.toISOString(),
-      items: notices.map((notice) => this.toAdmin(notice, now)),
+      ...buildPaginatedResult(
+        notices.map((notice) => this.toAdmin(notice, now)),
+        total,
+        page,
+        limit,
+      ),
     };
   }
 
