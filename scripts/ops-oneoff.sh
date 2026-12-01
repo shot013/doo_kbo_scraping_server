@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-off read-only diagnostics (not for merge): sample raw JSON of KBO GetTradeList for KAN-113 parser fixtures.
+# One-off read-only diagnostics (not for merge): sample raw JSON (round 2: release/military rows, paging) of KBO GetTradeList for KAN-113 parser fixtures.
 main() {
 UA='Mozilla/5.0'
 KBO=https://www.koreabaseball.com
@@ -13,15 +13,15 @@ fetch() { # seasonId monthId bdSc pageNo listCount
     "$KBO/ws/Player.asmx/GetTradeList" | head -c 30000
   echo
 }
-fetch 2026 0 11 1 20
-fetch 2026 0 16 1 20
-fetch 2026 0 13 1 20
-fetch 2026 0 14 1 20
-fetch 2026 0 15 1 20
-fetch 2025 0 15 1 20
-fetch 2025 0 13 1 100
-fetch 2026 11 '' 1 100
-fetch 2025 0 12 1 20
-fetch 2025 0 17 1 20
+fetch 2026 0 2 1 100
+fetch 2026 0 2 2 100
+fetch 2026 0 10 1 100
+fetch 2026 0 7 1 100
+fetch 2026 0 8 1 100
+fetch 2026 0 3 1 100
+fetch 2026 0 24 1 100
+fetch 2025 0 14 1 100
+fetch 2025 0 16 1 100
+fetch 2025 0 11 1 100
 }
 main </dev/null
