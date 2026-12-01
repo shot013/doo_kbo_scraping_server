@@ -345,7 +345,7 @@ npm run test           # 전체 테스트
 
 | Method | Path | Query | 설명 |
 | --- | --- | --- | --- |
-| GET | `/player-movements` | `seasonYear`(선택, 양의 정수) | 한 시즌 대비 기간의 KBO 선수 이동 전체. `{ seasonYear, from, to, lastScrapedAt, movements: [{ id, date, teamCode, direction, type, playerName, position, otherTeamCode, major, detail }] }`. 인증 없음, 페이징 없음(한 시즌 수백 줄) |
+| GET | `/player-movements` | `seasonYear`(선택, 양의 정수), `page`, `limit`(기본 1000 = `MAX_LIMIT`) | 한 시즌 대비 기간의 KBO 선수 이동. `{ seasonYear, from, to, lastScrapedAt, movements: [{ id, date, teamCode, direction, type, playerName, position, otherTeamCode, major, detail }], total, page, limit, totalPages }`. 인증 없음. `limit`을 주지 않으면 시즌 전체(수백 줄)가 한 쪽에 담김 |
 
 - `seasonYear` 미지정 시 대비 중인 시즌: 현재 시즌의 한국시리즈가 끝난(한 팀이 4승) 다음 날부터 다음 해, 그전에는 현재 시즌
 - 기간: `from` = 직전 시즌 한국시리즈 마지막 경기 다음 날(모르면 직전 해 11월 1일), `to` = 그 시즌 한국시리즈 마지막 경기일(안 끝났으면 `null`). `movements`는 날짜 최신순, 같은 날은 공시 순서

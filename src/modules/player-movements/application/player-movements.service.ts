@@ -1,5 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { addDays, toKst } from '../../../common/kbo/kst';
+import {
+  buildPaginatedResult,
+  MAX_LIMIT,
+  normalizePagination,
+  PaginationParams,
+} from '../../../common/pagination/pagination';
 import { GameService } from '../../game/application/game.service';
 import { SeasonService } from '../../game/application/season.service';
 import { GameSeries, GameStatus } from '../../game/domain/entities/game.entity';
@@ -21,6 +27,10 @@ export interface PlayerMovementsResult {
   to: string | null;
   lastScrapedAt: Date | null;
   movements: PlayerMovement[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 /** 한 시즌의 한국시리즈는 많아야 7경기(무승부 재경기를 더해도 이보다 적다). */
@@ -42,6 +52,7 @@ export class PlayerMovementsService {
 
   async findBySeason(
     requestedSeasonYear: number | undefined,
+    pagination: PaginationParams = {},
     now: Date = new Date(),
   ): Promise<PlayerMovementsResult> {
     const seasonYear =
@@ -64,13 +75,20 @@ export class PlayerMovementsService {
       this.repository.findLastSavedAt(),
     ]);
     const inPeriod = history.filter((row) => row.announcedOn >= from);
-    return {
-      seasonYear,
-      from,
-      to,
-      lastScrapedAt,
-      movements: toPlayerMovements(inPeriod, history),
-    };
+    const movements = toPlayerMovements(inPeriod, history);
+    // 앱은 구단별 수를 시즌 전체로 세므로 limit을 주지 않으면 한 번에 다 준다(MAX_LIMIT).
+    // 공시 한 줄이 두 항목이 될 수 있어 DB가 아니라 변환 결과를 자른다.
+    const { page, limit, skip } = normalizePagination({
+      page: pagination.page,
+      limit: pagination.limit ?? MAX_LIMIT,
+    });
+    const { data, ...paging } = buildPaginatedResult(
+      movements.slice(skip, skip + limit),
+      movements.length,
+      page,
+      limit,
+    );
+    return { seasonYear, from, to, lastScrapedAt, movements: data, ...paging };
   }
 
   private async resolveDefaultSeasonYear(now: Date): Promise<number> {

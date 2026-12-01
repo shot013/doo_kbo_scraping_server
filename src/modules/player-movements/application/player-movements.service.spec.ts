@@ -87,6 +87,7 @@ describe('PlayerMovementsService.findBySeason', () => {
   it('시즌을 주지 않으면 한국시리즈가 끝난 뒤에는 다음 시즌 대비 기간을 준다', async () => {
     const result = await service.findBySeason(
       undefined,
+      {},
       new Date('2026-12-01T03:00:00Z'),
     );
 
@@ -96,6 +97,10 @@ describe('PlayerMovementsService.findBySeason', () => {
       to: null,
       lastScrapedAt: lastSavedAt,
       movements: [],
+      total: 0,
+      page: 1,
+      limit: 1000,
+      totalPages: 0,
     });
     expect(findAll).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -109,6 +114,7 @@ describe('PlayerMovementsService.findBySeason', () => {
   it('한국시리즈 마지막 날에는 아직 현재 시즌이다', async () => {
     const result = await service.findBySeason(
       undefined,
+      {},
       new Date('2026-11-08T12:00:00Z'),
     );
 
@@ -132,5 +138,22 @@ describe('PlayerMovementsService.findBySeason', () => {
     expect(result.movements).toEqual([
       expect.objectContaining({ id: '3-stay', direction: 'stay' }),
     ]);
+  });
+
+  it('limit을 주면 변환된 항목을 그 쪽만큼 자른다', async () => {
+    findBetween.mockResolvedValue([
+      tx(2, '2026-11-30', C.FREE_AGENT_RELEASE, 'LG', '가'),
+      tx(1, '2026-11-20', C.FREE_AGENT_RELEASE, 'LG', '나'),
+    ]);
+
+    const result = await service.findBySeason(2027, { page: 2, limit: 1 });
+
+    expect(result).toMatchObject({
+      total: 2,
+      page: 2,
+      limit: 1,
+      totalPages: 2,
+      movements: [expect.objectContaining({ id: '1-out' })],
+    });
   });
 });

@@ -12,8 +12,8 @@ function asString(value: unknown): string | undefined {
 }
 
 /**
- * 비시즌 홈의 전력 보강 현황 (로그인 없음, KAN-113). 한 시즌 대비 기간 전체(수백 줄)를 한 번에
- * 내려 주는 묶음 응답이라 페이징하지 않는다. 앱이 구단별 수와 목록을 이 응답 하나로 계산한다.
+ * 비시즌 홈의 전력 보강 현황 (로그인 없음, KAN-113). 앱이 구단별 수와 목록을 응답 하나로 계산하도록
+ * `limit`을 주지 않으면 시즌 대비 기간 전체(수백 줄, 최대 MAX_LIMIT)를 한 쪽에 담는다.
  */
 @Controller('player-movements')
 export class PlayerMovementsController {
@@ -23,6 +23,10 @@ export class PlayerMovementsController {
   findBySeason(@Query() q: Q): Promise<PlayerMovementsResult> {
     return this.service.findBySeason(
       parsePositiveIntQuery('seasonYear', asString(q.seasonYear)),
+      {
+        page: parsePositiveIntQuery('page', asString(q.page)),
+        limit: parsePositiveIntQuery('limit', asString(q.limit)),
+      },
     );
   }
 }
