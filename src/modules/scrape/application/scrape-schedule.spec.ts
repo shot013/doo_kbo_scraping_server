@@ -3,7 +3,8 @@ import {
   GameSeries,
   GameStatus,
 } from '../../game/domain/entities/game.entity';
-import { isEveningHourlySlot, isInGameWindow, toKst } from './scrape-schedule';
+import { toKst } from '../../../common/kbo/kst';
+import { isEveningHourlySlot, isInGameWindow } from './scrape-schedule';
 
 /** "2026-11-04T18:30" 같은 KST 시각을 Date로 만든다. */
 function kst(localDateTime: string): Date {

@@ -21,9 +21,11 @@ import { PlayByPlayScraper } from './infrastructure/scrapers/play-by-play.scrape
 import { RosterScraper } from './infrastructure/scrapers/roster.scraper';
 import { SeasonStatsScraper } from './infrastructure/scrapers/season-stats.scraper';
 import { StandingsScraper } from './infrastructure/scrapers/standings.scraper';
+import { SeasonModule } from '../season/season.module';
 
 @Module({
   imports: [
+    SeasonModule,
     AdminAuthModule,
     GameModule,
     GamePreviewModule,

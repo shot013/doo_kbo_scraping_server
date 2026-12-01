@@ -98,6 +98,7 @@ src/
   modules/
     game/  game-stats/  standings/  players/  plate-appearances/
     season-stats/  game-preview/  scrape-source-health/
+    season/                 # 현재 시즌 판단 (application만, game 조합)
     game-events/  game-line-scores/
                             # domain / infrastructure / application 3계층
     admin-auth/  admin-metrics/  server-metrics/  db-metrics/  app-metrics/
@@ -245,6 +246,8 @@ npm run test           # 전체 테스트
 
 **관리자 인증**: `/admin/*`(로그인 제외), `POST /scrape/*`, `GET /scrape-source-health`는 `Authorization: Bearer <토큰>`(관리자 로그인) 또는 `X-Admin-Key: <운영 키>`(서버 `.env`의 `ADMIN_API_KEY`, 서버 안 호출용)가 있어야 하고 없으면 401입니다. 앱이 쓰는 조회 API와 `POST /app-events`는 인증 없이 열려 있습니다. CORS는 `ADMIN_WEB_ORIGINS`(기본 `https://shot013.github.io`, `http://localhost:5173`)만 허용합니다.
 
+**현재 시즌**: `seasonYear`를 생략하면 현재 시즌을 씁니다(`src/modules/season`). 현재 시즌은 정규시즌 개막 7일 전이 지난 가장 최근 시즌이라, 비시즌(1월~개막 전)에는 직전 시즌을 그대로 보여 줍니다. 일정이 하나도 없으면 KST 오늘의 연도를 쓰고, 서버 `.env`의 `CURRENT_SEASON_YEAR`(4자리 연도)가 있으면 그 값을 씁니다(비상용, 재시작 후 적용).
+
 쿼리 값의 형식이 틀리면 400을 반환합니다: enum 쿼리(`/games`의 `status`·`series`, `/game-stats`의 `statType`, `/scrape-source-health`의 `status`)는 목록 밖의 값(대소문자 구분, 응답에 허용 값 표시), `seasonYear`와 페이징이 없는 목록의 `limit`(`/records/*`, `/season-stats/*`, `/scrape-source-health`)은 양의 정수가 아닌 값, 날짜 쿼리(`/games`의 `gameDate`, `/game-results/recent`의 `date`)는 실제로 없는 날짜나 `YYYY-MM-DD`가 아닌 값. 페이징 목록의 `page`/`limit`은 지금처럼 잘못된 값이면 기본값을 씁니다.
 
 ### Games (`src/modules/game`)
@@ -302,7 +305,7 @@ npm run test           # 전체 테스트
 
 | Method | Path | Query/Body | 설명 |
 | --- | --- | --- | --- |
-| GET | `/standings` | `seasonYear`(미지정 시 현재 연도), `page`, `limit`, `sortBy`(`rank`\|`winRate`\|`gamesBehind`\|`wins`\|`losses`\|`gamesPlayed`), `sortOrder` | 시즌 순위 목록 조회 |
+| GET | `/standings` | `seasonYear`(미지정 시 현재 시즌), `page`, `limit`, `sortBy`(`rank`\|`winRate`\|`gamesBehind`\|`wins`\|`losses`\|`gamesPlayed`), `sortOrder` | 시즌 순위 목록 조회 |
 
 - 각 행에는 순위/승패/승률/게임차 외에 팀 타율(`battingAverage`), 팀 평균자책(`era`), 팀 득점(`runsScored`), 팀 실점(`runsAllowed`)이 포함됨. 이 값들은 `game-stats`/`game`의 **정규시즌** 종료 경기만 집계해 순위 스크랩 시점에 함께 계산·저장됨(요청마다 재계산하지 않음, 포스트시즌 제외)
 
@@ -313,7 +316,7 @@ npm run test           # 전체 테스트
 | GET | `/teams` | `seasonYear` | 시즌 팀 요약 목록 조회 |
 | GET | `/teams/:code` | `seasonYear` | 팀 상세 조회 (요약 + 로스터) |
 
-- `seasonYear` 미지정 시 현재 연도. `:code`는 대문자로 정규화되어 조회됨
+- `seasonYear` 미지정 시 현재 시즌. `:code`는 대문자로 정규화되어 조회됨
 - 요약에는 팀 코드(`teamCode`)/팀명(`teamName`)/순위/승패/승률/게임차/팀 타율(`battingAverage`)/팀 평균자책(`era`)/팀 득점(`runsScored`)/팀 실점(`runsAllowed`)/최근 5경기 폼(`recentForm`, 정규시즌 경기 기준)이 포함되며 `standings`(타율/평균자책/득점/실점 포함) + `game`(최근 폼)을 조합해 만듦
 
 ### Players (`src/modules/players`)
@@ -323,7 +326,7 @@ npm run test           # 전체 테스트
 | GET | `/players` | `search`, `teamCode`, `position`, `seasonYear`, `page`, `limit`, `sortOrder` | 선수 목록 조회 |
 | GET | `/players/:id` | `seasonYear` | 선수 상세 조회 |
 
-- `position`: `PITCHER`\|`CATCHER`\|`INFIELDER`\|`OUTFIELDER` (대소문자 무관). `seasonYear` 미지정 시 현재 연도
+- `position`: `PITCHER`\|`CATCHER`\|`INFIELDER`\|`OUTFIELDER` (대소문자 무관). `seasonYear` 미지정 시 현재 시즌
 - 목록 응답의 각 선수에는 시즌 대표 기록(`primaryStat`, 없으면 `"기록 없음"`)이, 상세 응답에는 시즌 타/투 기록 라인(`statLines`)과 상대팀별 타율(타자)/피안타율(투수) 목록(`vsTeamStats`, 팀별 `teamCode`/`teamName`/`games`/`avg`)이 포함됨
 - 상세 응답에는 추가로 타자 전용 `vsPitcherStats`(상대 투수별 안타율: `pitcherId`/`pitcherName`/`pitcherTeamCode`/`atBats`/`hits`/`avg`)와 투수 전용 `vsBatterStats`(상대 타자별 삼진율: `batterId`/`batterName`/`batterTeamCode`/`atBats`/`strikeouts`/`strikeoutRate`)가 포함됨(포지션에 맞지 않는 쪽은 빈 배열). `plate-appearances`(타석 단위 문자중계 스크랩)를 시즌 단위로 집계해 만듦
 - `vsTeamStats`/`vsPitcherStats`/`vsBatterStats`는 정규시즌 경기만 집계함 (포스트시즌 제외)
@@ -336,25 +339,28 @@ npm run test           # 전체 테스트
 | GET | `/records/batters` | `seasonYear`, `limit` | 타자 시즌 리더보드 |
 | GET | `/records/pitchers` | `seasonYear`, `limit` | 투수 시즌 리더보드 |
 
-- `seasonYear` 미지정 시 현재 연도. `game-stats`를 시즌 단위로 집계해 만듦
+- `seasonYear` 미지정 시 현재 시즌. `game-stats`를 시즌 단위로 집계해 만듦
 - 각 리더보드 항목에는 `playerId`가 포함됨(`players` 테이블에서 팀코드+이름으로 매칭; 매칭 실패 시 `null`)
 
 ### Scrape (`src/modules/scrape`) — 관리자 인증 필요
 
 | Method | Path | Query/Body | 설명 | 스케줄러 등록 |
 | --- | --- | --- | --- | --- |
-| POST | `/scrape/games` | body: `seasonYear`(미지정 시 현재 연도), `gameMonth`(`01`~`12`, 미지정 시 현재 KST 월) | 해당 월의 정규시즌·포스트시즌 경기 일정/결과 스크래핑 실행 | O (17시~다음날 1시 매 정시 — 현재 월. 추가로 경기 시간대에는 그 외 시각에도 매 정시 — 아래 참고) |
+| POST | `/scrape/games` | body: `seasonYear`(미지정 시 현재 시즌), `gameMonth`(`01`~`12`, 미지정 시 현재 KST 월) | 해당 월의 정규시즌·포스트시즌 경기 일정/결과 스크래핑 실행 | O (17시~다음날 1시 매 정시 — 현재 월. 추가로 경기 시간대에는 그 외 시각에도 매 정시 — 아래 참고) |
 | POST | `/scrape/game-previews` | body: `gameDate`(`YYYY-MM-DD`, 미지정 시 오늘) | 경기 시작 전(GAME_STATE_SC=1)인 정규시즌·포스트시즌 경기의 프리뷰(팀 전력비교/선발투수 매치업) 스크래핑 실행. 포스트시즌 경기는 그 시리즈(WC/준PO/PO/KS) 안의 기록만 담음 | O (매일 09:00 KST) |
-| POST | `/scrape/standings` | body: `seasonYear`(미지정 시 현재 연도) | 순위표 스크래핑 실행 | O (17시~다음날 1시, 매 정시) |
+| POST | `/scrape/standings` | body: `seasonYear`(미지정 시 현재 시즌) | 순위표 스크래핑 실행 | O (시즌 중 17시~다음날 1시 매 정시, 비시즌 매일 17시). KBO 페이지의 시즌이 요청 시즌과 다르면 저장하지 않고 실패로 남김 |
 | POST | `/scrape/game-stats` | body: `gameId`(필수) | 특정 경기의 선수 기록 스크래핑 실행 (점수표는 저장하지 않음) | O (17시~다음날 1시, 매 정시 — 당일 경기 중 `IN_PROGRESS` 상태만 자동 대상. 종료 경기의 박스스코어는 `/scrape/play-by-play` 회차가 함께 저장) |
-| POST | `/scrape/game-stats/backfill` | body: `seasonYear`(미지정 시 현재 연도) | 시즌 전체 `FINISHED` 경기의 박스스코어를 재스크랩(upsert)해 백필 | X (일회성/수동 트리거) |
+| POST | `/scrape/game-stats/backfill` | body: `seasonYear`(미지정 시 현재 시즌) | 시즌 전체 `FINISHED` 경기의 박스스코어를 재스크랩(upsert)해 백필 | X (일회성/수동 트리거) |
 | POST | `/scrape/roster` | body: `teamCode`(미지정 시 전체 팀) | 팀 로스터(포지션/등번호/출신교) 스크래핑 실행 | O (매일 18:00 KST) |
 | POST | `/scrape/play-by-play` | body: `gameId`(필수) | 특정 경기의 박스스코어, 타석 단위 문자중계(타자-투수 매치업/결과), 경기 이벤트(득점·교체), 점수표를 차례로 스크래핑·저장. 응답의 `itemsScraped`는 저장한 타석 수 | O (17시~다음날 1시, 매 정시 — 당일 경기 중 `FINISHED` 상태만 자동 대상) |
-| POST | `/scrape/play-by-play/backfill` | body: `seasonYear`(미지정 시 현재 연도) | 시즌 전체 `FINISHED` 경기를 `/scrape/play-by-play`와 같은 흐름으로 재스크랩해 백필 (경기 요약 백필도 이것 하나로 됨) | X (일회성/수동 트리거) |
+| POST | `/scrape/play-by-play/backfill` | body: `seasonYear`(미지정 시 현재 시즌) | 시즌 전체 `FINISHED` 경기를 `/scrape/play-by-play`와 같은 흐름으로 재스크랩해 백필 (경기 요약 백필도 이것 하나로 됨) | X (일회성/수동 트리거) |
 
 - `/scrape/games` 스케줄러는 매시 정각에 깨어나 아래 경우에만 실제로 스크랩함 (`scrape.scheduler.ts`, `scrape-schedule.ts`). 이전 회차가 아직 끝나지 않았으면 그 회차는 건너뜀
-  - 17시~다음날 1시: 이번 달 (경기가 없는 날의 기본 주기)
+  - 시즌 중(어제~7일 뒤에 경기가 있음) 17시~다음날 1시: 이번 달 (경기가 없는 날의 기본 주기)
+  - 비시즌 매일 17시: 이번 달과 다음 달. 다음 시즌 개막 일정을 미리 받아 현재 시즌이 넘어가게 하며, 경기 0건은 실패가 아닌 0건 성공으로 남김
   - 경기 시간대: 오늘·어제(KST) 경기 중 시작 10분 전부터 `FINISHED`가 될 때까지(취소·연기 제외, 시작 후 최대 6시간)인 경기가 있으면 그 경기가 속한 달. 자정을 넘겨 끝나는 월말 경기도 해당 월로 갱신됨
+- 시즌 기록(`/scrape/season-stats`) 스케줄도 순위와 같이 시즌 중 매 저녁 정시, 비시즌 매일 17시에만 돌고, KBO 페이지의 시즌이 다르면 저장하지 않음
+- 경기 대상 날짜(프리뷰·박스스코어·문자중계)는 KST 새벽 6시에 바뀌는 경기일로 고름 (자정 넘어 0~1시 회차는 전날 경기)
 - 모든 스크래핑 외부 요청에는 15초 타임아웃이 걸려 있음 (`scrape-request.ts`)
 
 ### App Events (`src/modules/app-metrics`) — 앱이 호출

@@ -6,37 +6,40 @@ import {
   TeamsService,
   TeamSummaryResponse,
 } from './teams.service';
+import { SeasonService } from '../../season/application/season.service';
 
 @UseInterceptors(CacheInterceptor)
 @Controller('teams')
 export class TeamsController {
-  constructor(private readonly teamsService: TeamsService) {}
+  constructor(
+    private readonly teamsService: TeamsService,
+    private readonly seasonService: SeasonService,
+  ) {}
 
   @Get()
   async findAll(
     @Query('seasonYear') seasonYearRaw?: string,
   ): Promise<{ data: TeamSummaryResponse[] }> {
     const data = await this.teamsService.getTeams(
-      resolveSeasonYear(seasonYearRaw),
+      await this.resolveSeasonYear(seasonYearRaw),
     );
     return { data };
   }
 
   @Get(':code')
-  findOne(
+  async findOne(
     @Param('code') code: string,
     @Query('seasonYear') seasonYearRaw?: string,
   ): Promise<TeamDetailResponse> {
     return this.teamsService.getTeamDetail(
       code.toUpperCase(),
-      resolveSeasonYear(seasonYearRaw),
+      await this.resolveSeasonYear(seasonYearRaw),
     );
   }
-}
 
-function resolveSeasonYear(seasonYearRaw?: string): number {
-  return (
-    parsePositiveIntQuery('seasonYear', seasonYearRaw) ??
-    new Date().getFullYear()
-  );
+  private resolveSeasonYear(seasonYearRaw?: string): Promise<number> {
+    return this.seasonService.resolveSeasonYear(
+      parsePositiveIntQuery('seasonYear', seasonYearRaw),
+    );
+  }
 }

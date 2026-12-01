@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { resolveKboTeamByCode, KBO_TEAMS } from '../../../common/kbo/kbo-team';
+import { toKst, toKstGameDay } from '../../../common/kbo/kst';
 import { GameService } from '../../game/application/game.service';
 import {
   Game,
@@ -60,7 +61,6 @@ import {
   STANDINGS_SOURCE_URL,
   StandingsScraper,
 } from '../infrastructure/scrapers/standings.scraper';
-import { toKst } from './scrape-schedule';
 
 export interface ScrapeSummary {
   itemsScraped: number;
@@ -100,6 +100,7 @@ export class ScrapeService {
   async scrapeGames(
     seasonYear: number,
     gameMonth?: string,
+    options: { allowEmpty?: boolean } = {},
   ): Promise<ScrapeSummary> {
     const sourceName = 'kbo-schedule';
     const startedAt = Date.now();
@@ -107,7 +108,22 @@ export class ScrapeService {
     try {
       const scraped = await this.gameScraper.scrape(seasonYear, gameMonth);
       if (scraped.length === 0) {
-        throw new Error('No games scraped from source');
+        if (!options.allowEmpty) {
+          throw new Error('No games scraped from source');
+        }
+        // 비시즌 일정 확인: 요청은 성공했고 경기가 없을 뿐이라 0건 성공으로 남긴다.
+        const durationMs = Date.now() - startedAt;
+        await this.scrapeSourceHealthService.log({
+          sourceName,
+          targetUrl: SCHEDULE_SOURCE_URL,
+          status: ScrapeStatus.SUCCESS,
+          httpStatusCode: 200,
+          durationMs,
+          itemsScraped: 0,
+          errorMessage: null,
+          scrapedAt: new Date(),
+        });
+        return { itemsScraped: 0, durationMs };
       }
       const now = new Date();
 
@@ -236,7 +252,7 @@ export class ScrapeService {
   async scrapeGamePreviews(gameDate?: string): Promise<ScrapeSummary> {
     const sourceName = 'kbo-game-preview';
     const startedAt = Date.now();
-    const date = gameDate ?? new Date().toISOString().slice(0, 10);
+    const date = gameDate ?? toKstGameDay(new Date());
 
     try {
       const scraped = await this.gamePreviewScraper.scrape(date);
@@ -338,7 +354,7 @@ export class ScrapeService {
     const startedAt = Date.now();
 
     try {
-      const scraped = await this.standingsScraper.scrape();
+      const scraped = await this.standingsScraper.scrape(seasonYear);
       if (scraped.length === 0) {
         throw new Error('No standings scraped from source');
       }
@@ -439,10 +455,10 @@ export class ScrapeService {
         qualifiedBattingKeys,
         qualifiedPitchingKeys,
       ] = await Promise.all([
-        this.seasonStatsScraper.scrapeBatting(),
-        this.seasonStatsScraper.scrapePitching(),
-        this.seasonStatsScraper.scrapeQualifiedBattingKeys(),
-        this.seasonStatsScraper.scrapeQualifiedPitchingKeys(),
+        this.seasonStatsScraper.scrapeBatting(seasonYear),
+        this.seasonStatsScraper.scrapePitching(seasonYear),
+        this.seasonStatsScraper.scrapeQualifiedBattingKeys(seasonYear),
+        this.seasonStatsScraper.scrapeQualifiedPitchingKeys(seasonYear),
       ]);
       if (scrapedBatting.length === 0 && scrapedPitching.length === 0) {
         throw new Error('No season stats scraped from source');

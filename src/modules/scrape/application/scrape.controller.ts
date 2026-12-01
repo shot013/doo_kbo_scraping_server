@@ -6,6 +6,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AdminAuthGuard } from '../../admin-auth/application/admin-auth.guard';
+import { SeasonService } from '../../season/application/season.service';
 import { ScrapeGamePreviewRequestDto } from './dto/scrape-game-preview-request.dto';
 import { ScrapeGameStatsRequestDto } from './dto/scrape-game-stats-request.dto';
 import { ScrapeRequestDto } from './dto/scrape-request.dto';
@@ -15,12 +16,15 @@ import { ScrapeService, ScrapeSummary } from './scrape.service';
 @Controller('scrape')
 @UseGuards(AdminAuthGuard)
 export class ScrapeController {
-  constructor(private readonly scrapeService: ScrapeService) {}
+  constructor(
+    private readonly scrapeService: ScrapeService,
+    private readonly seasonService: SeasonService,
+  ) {}
 
   @Post('games')
-  scrapeGames(@Body() body?: ScrapeRequestDto): Promise<ScrapeSummary> {
+  async scrapeGames(@Body() body?: ScrapeRequestDto): Promise<ScrapeSummary> {
     return this.scrapeService.scrapeGames(
-      body?.seasonYear ?? new Date().getFullYear(),
+      await this.seasonService.resolveSeasonYear(body?.seasonYear),
       body?.gameMonth,
     );
   }
@@ -33,16 +37,20 @@ export class ScrapeController {
   }
 
   @Post('standings')
-  scrapeStandings(@Body() body?: ScrapeRequestDto): Promise<ScrapeSummary> {
+  async scrapeStandings(
+    @Body() body?: ScrapeRequestDto,
+  ): Promise<ScrapeSummary> {
     return this.scrapeService.scrapeStandings(
-      body?.seasonYear ?? new Date().getFullYear(),
+      await this.seasonService.resolveSeasonYear(body?.seasonYear),
     );
   }
 
   @Post('season-stats')
-  scrapeSeasonStats(@Body() body?: ScrapeRequestDto): Promise<ScrapeSummary> {
+  async scrapeSeasonStats(
+    @Body() body?: ScrapeRequestDto,
+  ): Promise<ScrapeSummary> {
     return this.scrapeService.scrapeSeasonStats(
-      body?.seasonYear ?? new Date().getFullYear(),
+      await this.seasonService.resolveSeasonYear(body?.seasonYear),
     );
   }
 
@@ -57,11 +65,11 @@ export class ScrapeController {
   }
 
   @Post('game-stats/backfill')
-  scrapeGameStatsBackfill(
+  async scrapeGameStatsBackfill(
     @Body() body?: ScrapeRequestDto,
   ): Promise<ScrapeSummary> {
     return this.scrapeService.scrapeGameStatsBackfill(
-      body?.seasonYear ?? new Date().getFullYear(),
+      await this.seasonService.resolveSeasonYear(body?.seasonYear),
     );
   }
 
@@ -81,11 +89,11 @@ export class ScrapeController {
   }
 
   @Post('play-by-play/backfill')
-  scrapePlayByPlayBackfill(
+  async scrapePlayByPlayBackfill(
     @Body() body?: ScrapeRequestDto,
   ): Promise<ScrapeSummary> {
     return this.scrapeService.scrapePlayByPlayBackfill(
-      body?.seasonYear ?? new Date().getFullYear(),
+      await this.seasonService.resolveSeasonYear(body?.seasonYear),
     );
   }
 }

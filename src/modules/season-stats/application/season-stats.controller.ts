@@ -5,44 +5,43 @@ import { SeasonPitchingStat } from '../domain/entities/season-pitching-stat.enti
 import { SeasonStatQueryDto } from './dto/season-stat-query.dto';
 import { SeasonBattingStatService } from './season-batting-stat.service';
 import { SeasonPitchingStatService } from './season-pitching-stat.service';
+import { SeasonService } from '../../season/application/season.service';
 
 @Controller('season-stats')
 export class SeasonStatsController {
   constructor(
     private readonly seasonBattingStatService: SeasonBattingStatService,
     private readonly seasonPitchingStatService: SeasonPitchingStatService,
+    private readonly seasonService: SeasonService,
   ) {}
 
   @Get('batters')
-  getBatters(
+  async getBatters(
     @Query() query: SeasonStatQueryDto,
   ): Promise<{ data: SeasonBattingStat[] }> {
-    return this.seasonBattingStatService
-      .findBySeasonYear({
-        seasonYear: resolveSeasonYear(query),
-        limit: resolveLimit(query),
-      })
-      .then((data) => ({ data }));
+    const data = await this.seasonBattingStatService.findBySeasonYear({
+      seasonYear: await this.resolveSeasonYear(query),
+      limit: resolveLimit(query),
+    });
+    return { data };
   }
 
   @Get('pitchers')
-  getPitchers(
+  async getPitchers(
     @Query() query: SeasonStatQueryDto,
   ): Promise<{ data: SeasonPitchingStat[] }> {
-    return this.seasonPitchingStatService
-      .findBySeasonYear({
-        seasonYear: resolveSeasonYear(query),
-        limit: resolveLimit(query),
-      })
-      .then((data) => ({ data }));
+    const data = await this.seasonPitchingStatService.findBySeasonYear({
+      seasonYear: await this.resolveSeasonYear(query),
+      limit: resolveLimit(query),
+    });
+    return { data };
   }
-}
 
-function resolveSeasonYear(query: SeasonStatQueryDto): number {
-  return (
-    parsePositiveIntQuery('seasonYear', query.seasonYear) ??
-    new Date().getFullYear()
-  );
+  private resolveSeasonYear(query: SeasonStatQueryDto): Promise<number> {
+    return this.seasonService.resolveSeasonYear(
+      parsePositiveIntQuery('seasonYear', query.seasonYear),
+    );
+  }
 }
 
 function resolveLimit(query: SeasonStatQueryDto): number | undefined {

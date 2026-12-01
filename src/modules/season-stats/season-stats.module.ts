@@ -9,9 +9,11 @@ import { SeasonBattingStatOrmEntity } from './infrastructure/orm/season-batting-
 import { SeasonPitchingStatOrmEntity } from './infrastructure/orm/season-pitching-stat.orm-entity';
 import { SeasonBattingStatRepositoryImpl } from './infrastructure/repositories/season-batting-stat.repository.impl';
 import { SeasonPitchingStatRepositoryImpl } from './infrastructure/repositories/season-pitching-stat.repository.impl';
+import { SeasonModule } from '../season/season.module';
 
 @Module({
   imports: [
+    SeasonModule,
     TypeOrmModule.forFeature([
       SeasonBattingStatOrmEntity,
       SeasonPitchingStatOrmEntity,

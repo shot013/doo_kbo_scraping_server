@@ -8,9 +8,11 @@ import { PlayerService } from './application/player.service';
 import { PLAYER_REPOSITORY } from './domain/repositories/player.repository';
 import { PlayerOrmEntity } from './infrastructure/orm/player.orm-entity';
 import { PlayerRepositoryImpl } from './infrastructure/repositories/player.repository.impl';
+import { SeasonModule } from '../season/season.module';
 
 @Module({
   imports: [
+    SeasonModule,
     TypeOrmModule.forFeature([PlayerOrmEntity]),
     SeasonStatsModule,
     GameStatsModule,

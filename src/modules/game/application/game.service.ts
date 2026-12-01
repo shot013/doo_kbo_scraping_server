@@ -6,6 +6,7 @@ import { Game } from '../domain/entities/game.entity';
 import {
   GAME_REPOSITORY,
   GameFilter,
+  SeasonOpenerRow,
   TeamRunsAggregate,
 } from '../domain/repositories/game.repository';
 import type { GameRepository } from '../domain/repositories/game.repository';
@@ -73,6 +74,14 @@ export class GameService {
 
   aggregateTeamRuns(seasonYear: number): Promise<TeamRunsAggregate[]> {
     return this.gameRepository.aggregateTeamRuns(seasonYear);
+  }
+
+  findSeasonOpeners(): Promise<SeasonOpenerRow[]> {
+    return this.gameRepository.findSeasonOpeners();
+  }
+
+  countBetween(from: string, to: string): Promise<number> {
+    return this.gameRepository.countBetween(from, to);
   }
 
   /**

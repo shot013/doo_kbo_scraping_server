@@ -1,12 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import {
+  firstDayOfNextMonth,
+  toKst,
+  toKstGameDay,
+} from '../../../common/kbo/kst';
 import { GameService } from '../../game/application/game.service';
 import { Game, GameStatus } from '../../game/domain/entities/game.entity';
+import { SeasonService } from '../../season/application/season.service';
 import {
   EVENING_HOURS,
   isEveningHourlySlot,
   isInGameWindow,
-  toKst,
 } from './scrape-schedule';
 import { ScrapeService } from './scrape.service';
 
@@ -21,6 +26,18 @@ const DAILY_ROSTER_CRON = '0 18 * * *';
 /** 가장 이른 경기(14시)보다 앞서 프리뷰(경기 시작 전 데이터)를 미리 받아온다. */
 const DAILY_PREVIEW_CRON = '0 9 * * *';
 const KST_CRON_OPTIONS = { timeZone: 'Asia/Seoul' };
+/**
+ * 비시즌(앞뒤 일주일 안에 경기가 없음)에는 저녁 회차 중 이 시각에만 일정·순위·시즌 기록을 받는다.
+ * 비시즌에 매시간 돌면 경기 0건이 실패로 쌓이고, 바뀌지 않는 페이지를 하루 9번 요청한다 (KAN-80).
+ */
+const OFF_SEASON_HOUR = 17;
+
+interface MonthTarget {
+  seasonYear: number;
+  month: string;
+  /** 비시즌 일정 확인은 경기가 없는 달이 정상이므로 0건을 실패로 남기지 않는다. */
+  allowEmpty: boolean;
+}
 
 @Injectable()
 export class ScrapeScheduler {
@@ -31,11 +48,14 @@ export class ScrapeScheduler {
   constructor(
     private readonly scrapeService: ScrapeService,
     private readonly gameService: GameService,
+    private readonly seasonService: SeasonService,
   ) {}
 
   /**
-   * 매시 정각(17시~다음날 1시)에는 이번 달을, 경기 시간대에는 그 경기가 속한 달을 스크랩한다.
+   * 시즌 중에는 매시 정각(17시~다음날 1시)에 이번 달을, 경기 시간대에는 그 경기가 속한 달을 스크랩한다.
    * 자정을 넘겨 끝나는 월말 경기는 다음 달 목록에 없으므로 경기가 속한 달을 따로 요청해야 한다.
+   * 비시즌에는 하루 한 번 이번 달과 다음 달을 받아, 다음 시즌 개막 일정이 미리 DB에 들어오게 한다.
+   * 현재 시즌(SeasonService)이 이 개막 일정으로 넘어가므로 이 확인을 빼면 시즌이 바뀌지 않는다.
    */
   @Cron(HOURLY_CRON, KST_CRON_OPTIONS)
   async scrapeGames(): Promise<void> {
@@ -48,17 +68,25 @@ export class ScrapeScheduler {
     this.gamesScrapeRunning = true;
     try {
       const now = new Date();
-      const months = new Map<string, { seasonYear: number; month: string }>();
+      const months = new Map<string, MonthTarget>();
       if (isEveningHourlySlot(now)) {
-        addMonth(months, toKst(now).date);
+        const today = toKst(now).date;
+        if (await this.isInSeason(now)) {
+          addMonth(months, today, false);
+        } else if (toKst(now).hour === OFF_SEASON_HOUR) {
+          addMonth(months, today, true);
+          addMonth(months, firstDayOfNextMonth(today), true);
+        }
       }
       for (const game of await this.findGamesInWindow(now)) {
-        addMonth(months, game.gameDate);
+        addMonth(months, game.gameDate, false);
       }
 
-      for (const { seasonYear, month } of months.values()) {
+      for (const { seasonYear, month, allowEmpty } of months.values()) {
         try {
-          await this.scrapeService.scrapeGames(seasonYear, month);
+          await this.scrapeService.scrapeGames(seasonYear, month, {
+            allowEmpty,
+          });
         } catch (error) {
           this.logger.error(
             `scheduled games scrape failed for ${seasonYear}-${month}: ${error instanceof Error ? error.message : String(error)}`,
@@ -72,6 +100,24 @@ export class ScrapeScheduler {
     } finally {
       this.gamesScrapeRunning = false;
     }
+  }
+
+  /** 시즌 판정에 실패하면 평소(시즌 중)처럼 돌려 수집이 멈추지 않게 한다. */
+  private async isInSeason(now: Date): Promise<boolean> {
+    try {
+      return await this.seasonService.isInSeason(now);
+    } catch (error) {
+      this.logger.error(
+        `failed to check season window, assuming in-season: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return true;
+    }
+  }
+
+  /** 시즌 중이면 매 저녁 회차, 비시즌이면 하루 한 번(OFF_SEASON_HOUR)만 돈다. */
+  private async shouldRunEveningScrape(now: Date): Promise<boolean> {
+    if (toKst(now).hour === OFF_SEASON_HOUR) return true;
+    return this.isInSeason(now);
   }
 
   /** 자정을 넘겨 진행 중인 경기도 잡도록 오늘과 어제(KST) 경기를 함께 본다. */
@@ -90,7 +136,7 @@ export class ScrapeScheduler {
 
   @Cron(DAILY_PREVIEW_CRON, KST_CRON_OPTIONS)
   async scrapeGamePreviews(): Promise<void> {
-    const gameDate = new Date().toISOString().slice(0, 10);
+    const gameDate = toKstGameDay(new Date());
     try {
       await this.scrapeService.scrapeGamePreviews(gameDate);
     } catch (error) {
@@ -114,7 +160,11 @@ export class ScrapeScheduler {
   @Cron(EVENING_HOURLY_CRON, KST_CRON_OPTIONS)
   async scrapeStandings(): Promise<void> {
     try {
-      await this.scrapeService.scrapeStandings(new Date().getFullYear());
+      const now = new Date();
+      if (!(await this.shouldRunEveningScrape(now))) return;
+      await this.scrapeService.scrapeStandings(
+        await this.seasonService.getCurrentSeasonYear(now),
+      );
     } catch (error) {
       this.logger.error(
         `scheduled standings scrape failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -125,7 +175,11 @@ export class ScrapeScheduler {
   @Cron(EVENING_HOURLY_CRON, KST_CRON_OPTIONS)
   async scrapeSeasonStats(): Promise<void> {
     try {
-      await this.scrapeService.scrapeSeasonStats(new Date().getFullYear());
+      const now = new Date();
+      if (!(await this.shouldRunEveningScrape(now))) return;
+      await this.scrapeService.scrapeSeasonStats(
+        await this.seasonService.getCurrentSeasonYear(now),
+      );
     } catch (error) {
       this.logger.error(
         `scheduled season-stats scrape failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -139,7 +193,7 @@ export class ScrapeScheduler {
    */
   @Cron(EVENING_HOURLY_CRON, KST_CRON_OPTIONS)
   async scrapeGameStats(): Promise<void> {
-    const gameDate = new Date().toISOString().slice(0, 10);
+    const gameDate = toKstGameDay(new Date());
     let todaysGames: Game[];
     try {
       todaysGames = (await this.gameService.findAll({ gameDate, limit: 100 }))
@@ -173,7 +227,7 @@ export class ScrapeScheduler {
    */
   @Cron(EVENING_HOURLY_CRON, KST_CRON_OPTIONS)
   async scrapePlayByPlay(): Promise<void> {
-    const gameDate = new Date().toISOString().slice(0, 10);
+    const gameDate = toKstGameDay(new Date());
     let todaysGames: Game[];
     try {
       todaysGames = (await this.gameService.findAll({ gameDate, limit: 100 }))
@@ -201,11 +255,20 @@ export class ScrapeScheduler {
   }
 }
 
-/** "YYYY-MM-DD"가 속한 달을 중복 없이 모은다 (같은 달은 한 번만 스크랩). */
+/**
+ * "YYYY-MM-DD"가 속한 달을 중복 없이 모은다 (같은 달은 한 번만 스크랩).
+ * 같은 달이 경기 시간대로도 잡히면 0건을 실패로 남기도록 allowEmpty를 끈다.
+ */
 function addMonth(
-  months: Map<string, { seasonYear: number; month: string }>,
+  months: Map<string, MonthTarget>,
   date: string,
+  allowEmpty: boolean,
 ): void {
   const [year, month] = date.split('-');
-  months.set(`${year}-${month}`, { seasonYear: Number(year), month });
+  const key = `${year}-${month}`;
+  months.set(key, {
+    seasonYear: Number(year),
+    month,
+    allowEmpty: allowEmpty && (months.get(key)?.allowEmpty ?? true),
+  });
 }

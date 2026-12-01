@@ -7,36 +7,43 @@ import {
   PitcherRecordResponse,
   RecordsService,
 } from './records.service';
+import { SeasonService } from '../../season/application/season.service';
 
 @UseInterceptors(CacheInterceptor)
 @Controller('records')
 export class RecordsController {
-  constructor(private readonly recordsService: RecordsService) {}
+  constructor(
+    private readonly recordsService: RecordsService,
+    private readonly seasonService: SeasonService,
+  ) {}
 
   @Get('batters')
-  getBatters(
+  async getBatters(
     @Query() query: RecordQueryDto,
   ): Promise<{ data: BatterRecordResponse[] }> {
-    return this.recordsService
-      .getBatterLeaders(resolveSeasonYear(query), resolveLimit(query))
-      .then((data) => ({ data }));
+    const data = await this.recordsService.getBatterLeaders(
+      await this.resolveSeasonYear(query),
+      resolveLimit(query),
+    );
+    return { data };
   }
 
   @Get('pitchers')
-  getPitchers(
+  async getPitchers(
     @Query() query: RecordQueryDto,
   ): Promise<{ data: PitcherRecordResponse[] }> {
-    return this.recordsService
-      .getPitcherLeaders(resolveSeasonYear(query), resolveLimit(query))
-      .then((data) => ({ data }));
+    const data = await this.recordsService.getPitcherLeaders(
+      await this.resolveSeasonYear(query),
+      resolveLimit(query),
+    );
+    return { data };
   }
-}
 
-function resolveSeasonYear(query: RecordQueryDto): number {
-  return (
-    parsePositiveIntQuery('seasonYear', query.seasonYear) ??
-    new Date().getFullYear()
-  );
+  private resolveSeasonYear(query: RecordQueryDto): Promise<number> {
+    return this.seasonService.resolveSeasonYear(
+      parsePositiveIntQuery('seasonYear', query.seasonYear),
+    );
+  }
 }
 
 function resolveLimit(query: RecordQueryDto): number | undefined {
