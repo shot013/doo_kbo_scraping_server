@@ -7,7 +7,7 @@ import {
   PitcherRecordResponse,
   RecordsService,
 } from './records.service';
-import { SeasonService } from '../../season/application/season.service';
+import { SeasonService } from '../../game/application/season.service';
 
 @UseInterceptors(CacheInterceptor)
 @Controller('records')

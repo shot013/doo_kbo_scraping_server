@@ -27,7 +27,6 @@ import { StandingsModule } from './modules/standings/standings.module';
 import { TeamsModule } from './modules/teams/teams.module';
 import { ScrapeSourceHealthModule } from './modules/scrape-source-health/scrape-source-health.module';
 import { ScrapeModule } from './modules/scrape/scrape.module';
-import { SeasonModule } from './modules/season/season.module';
 
 @Module({
   imports: [
@@ -61,7 +60,6 @@ import { SeasonModule } from './modules/season/season.module';
     StandingsModule,
     TeamsModule,
     RecordsModule,
-    SeasonModule,
     SeasonStatsModule,
     ScrapeSourceHealthModule,
     ScrapeModule,

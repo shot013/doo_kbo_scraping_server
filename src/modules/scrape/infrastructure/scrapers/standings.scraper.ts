@@ -6,7 +6,8 @@ import { SCRAPE_REQUEST_TIMEOUT_MS } from './scrape-request';
 
 export const STANDINGS_SOURCE_URL =
   'https://www.koreabaseball.com/Record/TeamRank/TeamRank.aspx';
-const SEASON_SELECT_ID = 'cphContents_cphContents_cphContents_ddlYear';
+export const STANDINGS_SEASON_SELECT_ID =
+  'cphContents_cphContents_cphContents_ddlYear';
 
 export interface ScrapedStanding {
   teamCode: string;
@@ -40,7 +41,12 @@ export class StandingsScraper {
 
     const html = await response.text();
     const $ = cheerio.load(html);
-    assertPageSeason($, SEASON_SELECT_ID, seasonYear, 'KBO standings');
+    assertPageSeason(
+      $,
+      STANDINGS_SEASON_SELECT_ID,
+      seasonYear,
+      'KBO standings',
+    );
     const standings: ScrapedStanding[] = [];
 
     $('table.tData')

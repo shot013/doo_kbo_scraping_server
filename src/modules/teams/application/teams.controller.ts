@@ -6,7 +6,7 @@ import {
   TeamsService,
   TeamSummaryResponse,
 } from './teams.service';
-import { SeasonService } from '../../season/application/season.service';
+import { SeasonService } from '../../game/application/season.service';
 
 @UseInterceptors(CacheInterceptor)
 @Controller('teams')

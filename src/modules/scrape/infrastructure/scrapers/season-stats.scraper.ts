@@ -12,7 +12,7 @@ export const SEASON_PITCHER_SOURCE_URL =
 
 const FORM_PREFIX = 'ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$';
 const FORM_ID_PREFIX = 'cphContents_cphContents_cphContents_';
-const SEASON_SELECT_ID = `${FORM_ID_PREFIX}ddlSeason_ddlSeason`;
+export const SEASON_STATS_SEASON_SELECT_ID = `${FORM_ID_PREFIX}ddlSeason_ddlSeason`;
 
 export interface ScrapedSeasonBattingStat {
   teamCode: string;
@@ -194,7 +194,12 @@ export class SeasonStatsScraper {
       throw new Error(`KBO season stats request failed: ${response.status}`);
     }
     const $ = cheerio.load(await response.text());
-    assertPageSeason($, SEASON_SELECT_ID, seasonYear, 'KBO season stats');
+    assertPageSeason(
+      $,
+      SEASON_STATS_SEASON_SELECT_ID,
+      seasonYear,
+      'KBO season stats',
+    );
     return $;
   }
 
@@ -379,7 +384,12 @@ export class SeasonStatsScraper {
     }
     const postHtml = await postResponse.text();
     const $post = cheerio.load(postHtml);
-    assertPageSeason($post, SEASON_SELECT_ID, seasonYear, 'KBO season stats');
+    assertPageSeason(
+      $post,
+      SEASON_STATS_SEASON_SELECT_ID,
+      seasonYear,
+      'KBO season stats',
+    );
     return $post;
   }
 }

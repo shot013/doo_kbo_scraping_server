@@ -2,7 +2,7 @@ import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { parsePositiveIntQuery } from '../../../common/http/query-params';
 import { PaginatedResult } from '../../../common/pagination/pagination';
 import { Player, PlayerPosition } from '../domain/entities/player.entity';
-import { SeasonService } from '../../season/application/season.service';
+import { SeasonService } from '../../game/application/season.service';
 import { PlayerQueryDto } from './dto/player-query.dto';
 import {
   PlayerService,

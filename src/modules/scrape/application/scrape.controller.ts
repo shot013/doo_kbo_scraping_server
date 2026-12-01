@@ -6,7 +6,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AdminAuthGuard } from '../../admin-auth/application/admin-auth.guard';
-import { SeasonService } from '../../season/application/season.service';
+import { SeasonService } from '../../game/application/season.service';
 import { ScrapeGamePreviewRequestDto } from './dto/scrape-game-preview-request.dto';
 import { ScrapeGameStatsRequestDto } from './dto/scrape-game-stats-request.dto';
 import { ScrapeRequestDto } from './dto/scrape-request.dto';

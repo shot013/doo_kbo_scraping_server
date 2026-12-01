@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { GameModule } from '../game/game.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { GameStatsModule } from '../game-stats/game-stats.module';
 import { PlateAppearancesModule } from '../plate-appearances/plate-appearances.module';
@@ -8,11 +9,10 @@ import { PlayerService } from './application/player.service';
 import { PLAYER_REPOSITORY } from './domain/repositories/player.repository';
 import { PlayerOrmEntity } from './infrastructure/orm/player.orm-entity';
 import { PlayerRepositoryImpl } from './infrastructure/repositories/player.repository.impl';
-import { SeasonModule } from '../season/season.module';
 
 @Module({
   imports: [
-    SeasonModule,
+    GameModule,
     TypeOrmModule.forFeature([PlayerOrmEntity]),
     SeasonStatsModule,
     GameStatsModule,

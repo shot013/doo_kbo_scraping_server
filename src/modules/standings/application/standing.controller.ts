@@ -6,7 +6,7 @@ import { Standing } from '../domain/entities/standing.entity';
 import { StandingSortField } from '../domain/repositories/standing.repository';
 import { StandingQueryDto } from './dto/standing-query.dto';
 import { StandingService } from './standing.service';
-import { SeasonService } from '../../season/application/season.service';
+import { SeasonService } from '../../game/application/season.service';
 
 @UseInterceptors(CacheInterceptor)
 @Controller('standings')

@@ -6,7 +6,7 @@ import {
   GameStatus,
 } from '../../game/domain/entities/game.entity';
 import { GameFilter } from '../../game/domain/repositories/game.repository';
-import { SeasonService } from '../../season/application/season.service';
+import { SeasonService } from '../../game/application/season.service';
 import { ScrapeScheduler } from './scrape.scheduler';
 import { ScrapeService } from './scrape.service';
 
@@ -332,6 +332,22 @@ describe('ScrapeScheduler 순위·시즌 기록 회차', () => {
     await runAt('2027-01-01T17:00');
     await runAt('2027-01-01T18:00');
     await runAt('2027-01-02T00:00');
+
+    expect(scrapeStandings.mock.calls).toEqual([[2026]]);
+    expect(scrapeSeasonStats.mock.calls).toEqual([[2026]]);
+  });
+
+  it('시즌 판정이 실패하면 시즌 중처럼 저녁 회차마다 받는다', async () => {
+    scheduler = new ScrapeScheduler(
+      { scrapeStandings, scrapeSeasonStats } as unknown as ScrapeService,
+      {} as unknown as GameService,
+      {
+        isInSeason: () => Promise.reject(new Error('db down')),
+        getCurrentSeasonYear: () => Promise.resolve(2026),
+      } as unknown as SeasonService,
+    );
+
+    await runAt('2026-12-01T18:00');
 
     expect(scrapeStandings.mock.calls).toEqual([[2026]]);
     expect(scrapeSeasonStats.mock.calls).toEqual([[2026]]);

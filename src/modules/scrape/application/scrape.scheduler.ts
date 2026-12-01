@@ -7,7 +7,7 @@ import {
 } from '../../../common/kbo/kst';
 import { GameService } from '../../game/application/game.service';
 import { Game, GameStatus } from '../../game/domain/entities/game.entity';
-import { SeasonService } from '../../season/application/season.service';
+import { SeasonService } from '../../game/application/season.service';
 import {
   EVENING_HOURS,
   isEveningHourlySlot,

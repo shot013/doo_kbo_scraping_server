@@ -5,7 +5,7 @@ import { SeasonPitchingStat } from '../domain/entities/season-pitching-stat.enti
 import { SeasonStatQueryDto } from './dto/season-stat-query.dto';
 import { SeasonBattingStatService } from './season-batting-stat.service';
 import { SeasonPitchingStatService } from './season-pitching-stat.service';
-import { SeasonService } from '../../season/application/season.service';
+import { SeasonService } from '../../game/application/season.service';
 
 @Controller('season-stats')
 export class SeasonStatsController {

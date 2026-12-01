@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GameService } from '../../game/application/game.service';
+import { GameService } from './game.service';
 import { SeasonService } from './season.service';
 
 function kst(localDateTime: string): Date {

@@ -8,7 +8,7 @@ import {
   resolveCurrentSeasonYear,
   SeasonOpener,
 } from '../../../common/kbo/season-calendar';
-import { GameService } from '../../game/application/game.service';
+import { GameService } from './game.service';
 
 /** API 요청마다 DB를 읽지 않도록 시즌별 개막일 목록을 이만큼 기억한다. 개막일은 하루에 한 번도 잘 안 바뀐다. */
 const OPENERS_CACHE_TTL_MS = 10 * 60 * 1000;
