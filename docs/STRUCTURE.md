@@ -51,7 +51,7 @@ flowchart TB
   end
 
   subgraph Data["데이터 (테이블을 가진 모듈)"]
-    GAME["game"]
+    GAME["game<br/>+ 현재 시즌 판단(SeasonService)"]
     STATS["game-stats"]
     STAND["standings"]
     PLAYERS["players"]
@@ -81,14 +81,15 @@ flowchart TB
   SCRAPE --> GAME & STATS & STAND & PLAYERS & PA & SEASON & PREVIEW & EVENTS & LINE
   SCRAPE --> HEALTH
   TEAMS --> STAND & GAME & PLAYERS
-  RECORDS --> SEASON & PLAYERS
+  RECORDS --> SEASON & PLAYERS & GAME
+  STAND & SEASON & PLAYERS -.->|"현재 시즌"| GAME
   RESULTS --> GAME & STATS
   SUMMARY --> GAME & STATS & EVENTS & LINE
   AMET --> METRICS & HEALTH & DBM & APPM
   AUTH -.->|"가드"| SCRAPE & HEALTH & AMET
 ```
 
-`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다. `app-metrics`는 앱이 보내는 이벤트를 받는 공개 API 하나만 있고, 조회는 `admin-metrics`가 맡습니다.
+`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다. `app-metrics`는 앱이 보내는 이벤트를 받는 공개 API 하나만 있고, 조회는 `admin-metrics`가 맡습니다. `seasonYear`를 생략한 조회 API와 수집 크론은 `game`의 `SeasonService`로 현재 시즌을 정합니다(경기 일정의 정규시즌 개막일 기준, KAN-80). 점선은 이 의존입니다.
 
 ## 3. 폴더 구조
 
@@ -100,7 +101,7 @@ src/
   common/
     database/             # TypeORM 연결 설정
     http/                 # 쿼리 검증, 접속 정보(직접/CloudFront 판별)
-    kbo/                  # 팀 코드표, 이닝 계산
+    kbo/                  # 팀 코드표, 이닝 계산, KST 날짜·경기일, 시즌 달력(현재 시즌 판단 규칙)
     pagination/           # 목록 응답 { data, total, page, limit, totalPages }
   database/
     data-source.ts        # 마이그레이션 CLI용

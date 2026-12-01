@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { GameModule } from '../game/game.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { StandingController } from './application/standing.controller';
 import { StandingService } from './application/standing.service';
@@ -7,7 +8,7 @@ import { StandingOrmEntity } from './infrastructure/orm/standing.orm-entity';
 import { StandingRepositoryImpl } from './infrastructure/repositories/standing.repository.impl';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([StandingOrmEntity])],
+  imports: [GameModule, TypeOrmModule.forFeature([StandingOrmEntity])],
   controllers: [StandingController],
   providers: [
     StandingService,

@@ -1,3 +1,4 @@
+import { toKst } from '../../../common/kbo/kst';
 import { Game, GameStatus } from '../../game/domain/entities/game.entity';
 
 /** 매시 정각 스크랩을 돌리는 KST 시각 (17시~다음날 1시). 경기가 없는 날의 기본 주기다. */
@@ -10,23 +11,6 @@ const GAME_WINDOW_LEAD_MS = 10 * 60 * 1000;
  * 시작 후 이 시간이 지나면 FINISHED가 아니어도 경기 시간대에서 뺀다.
  */
 const GAME_WINDOW_MAX_MS = 6 * 60 * 60 * 1000;
-
-/** 한국은 서머타임이 없어 KST는 항상 UTC+9다. */
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
-
-/** 서버 타임존과 무관하게 KST 기준 날짜("YYYY-MM-DD")와 시·분을 구한다. */
-export function toKst(date: Date): {
-  date: string;
-  hour: number;
-  minute: number;
-} {
-  const shifted = new Date(date.getTime() + KST_OFFSET_MS);
-  return {
-    date: shifted.toISOString().slice(0, 10),
-    hour: shifted.getUTCHours(),
-    minute: shifted.getUTCMinutes(),
-  };
-}
 
 /** 매시 정각 크론의 실행 중 경기가 없어도 스크랩하는 저녁(17시~다음날 1시) 회차인지. */
 export function isEveningHourlySlot(now: Date): boolean {

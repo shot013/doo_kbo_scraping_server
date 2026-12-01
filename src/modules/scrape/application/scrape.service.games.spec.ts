@@ -80,6 +80,7 @@ describe('ScrapeService.scrapeGames 열리지 않은 포스트시즌 경기 정�
     jest.setSystemTime(new Date('2026-11-28T20:00:00+09:00'));
     jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     scraped = [KS5];
     stored = [storedGame(KS6), storedGame(KS7)];
     upsert = jest
@@ -131,6 +132,18 @@ describe('ScrapeService.scrapeGames 열리지 않은 포스트시즌 경기 정�
   afterEach(() => {
     jest.useRealTimers();
     jest.restoreAllMocks();
+  });
+
+  it('경기 0건은 실패지만, 비시즌 확인(allowEmpty)이면 0건 성공으로 끝낸다', async () => {
+    scraped = [];
+
+    await expect(service.scrapeGames(2027, '01')).rejects.toThrow(
+      'No games scraped from source',
+    );
+    await expect(
+      service.scrapeGames(2027, '01', { allowEmpty: true }),
+    ).resolves.toMatchObject({ itemsScraped: 0 });
+    expect(upsert).not.toHaveBeenCalled();
   });
 
   it('KBO 목록에서 빠진, 날짜가 지난 예정 포스트시즌 경기를 취소로 바꾼다', async () => {

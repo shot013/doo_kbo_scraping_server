@@ -2,6 +2,7 @@ import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { parsePositiveIntQuery } from '../../../common/http/query-params';
 import { PaginatedResult } from '../../../common/pagination/pagination';
 import { Player, PlayerPosition } from '../domain/entities/player.entity';
+import { SeasonService } from '../../game/application/season.service';
 import { PlayerQueryDto } from './dto/player-query.dto';
 import {
   PlayerService,
@@ -38,15 +39,18 @@ export interface PlayerDetailResponse {
 
 @Controller('players')
 export class PlayerController {
-  constructor(private readonly playerService: PlayerService) {}
+  constructor(
+    private readonly playerService: PlayerService,
+    private readonly seasonService: SeasonService,
+  ) {}
 
   @Get()
   async findAll(
     @Query() query: PlayerQueryDto,
   ): Promise<PaginatedResult<PlayerSummaryResponse>> {
-    const seasonYear =
-      parsePositiveIntQuery('seasonYear', query.seasonYear) ??
-      new Date().getFullYear();
+    const seasonYear = await this.seasonService.resolveSeasonYear(
+      parsePositiveIntQuery('seasonYear', query.seasonYear),
+    );
     const result = await this.playerService.findAll(
       {
         teamCode: query.teamCode,
@@ -73,9 +77,9 @@ export class PlayerController {
     @Param('id', ParseIntPipe) id: number,
     @Query('seasonYear') seasonYearRaw?: string,
   ): Promise<PlayerDetailResponse> {
-    const seasonYear =
-      parsePositiveIntQuery('seasonYear', seasonYearRaw) ??
-      new Date().getFullYear();
+    const seasonYear = await this.seasonService.resolveSeasonYear(
+      parsePositiveIntQuery('seasonYear', seasonYearRaw),
+    );
     const player = await this.playerService.findById(id);
     const [statLines, vsTeamStats, vsPitcherStats, vsBatterStats] =
       await Promise.all([
