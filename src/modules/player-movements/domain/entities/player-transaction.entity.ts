@@ -1,12 +1,14 @@
 /**
  * KBO 선수 이동 현황(`/Player/Trade.aspx`)의 항목 번호(`bdSc`) 중 전력 보강 현황에 쓰는 것.
- * 개명·등번호 변경·부상자 명단처럼 전력과 관계없는 항목은 수집하지 않는다 (KAN-113).
+ * 개명·등번호 변경·부상자 명단·경조휴가·참가활동 정지는 수집하지 않는다 (KAN-113, KAN-123).
  */
 export const KBO_TRANSACTION_CATEGORY = {
   MILITARY_RESERVE: 2,
   MILITARY_RESERVE_RELEASE: 3,
+  REGISTRATION: 5,
   WAIVER: 7,
   VOLUNTARY_RETIRE: 8,
+  REINSTATEMENT: 9,
   FREE_AGENT_RELEASE: 10,
   TRADE: 11,
   TRADE_WAIVER: 12,
@@ -15,6 +17,8 @@ export const KBO_TRANSACTION_CATEGORY = {
   SECOND_DRAFT: 15,
   FA_COMPENSATION: 16,
   OVERSEAS_FA_CONTRACT: 17,
+  REHAB: 21,
+  FOREIGN_REHAB: 23,
   RELEASE_SUSPENDED: 24,
 } as const;
 

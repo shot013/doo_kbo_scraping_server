@@ -13,7 +13,10 @@ export type MovementType =
   | 'compensation'
   | 'release'
   | 'voluntary_retire'
-  | 'military';
+  | 'military'
+  | 'registration'
+  | 'reinstatement'
+  | 'rehab';
 
 /** 앱에 보이는 선수 한 명의 이동 하나. 공시 한 줄이 영입·이탈 두 항목이 될 수 있다. */
 export interface PlayerMovement {
@@ -24,11 +27,15 @@ export interface PlayerMovement {
   /** FA 계약인데 잔류·이적을 정하지 못하면 null. */
   direction: MovementDirection | null;
   type: MovementType;
+  /** KBO 표의 항목 이름 그대로 (예: "웨이버", "치료·재활명단"). */
+  category: string;
   playerName: string;
   position: string;
   otherTeamCode: string | null;
-  /** 주요 이동(FA, 트레이드, 2차 드래프트, 보상선수). 방출·임의해지·군 입대는 false. */
+  /** 주요 이동(FA, 트레이드, 2차 드래프트, 보상선수). 그 밖의 종류는 false. */
   major: boolean;
+  /** 구단별 영입·잔류·이탈 수에 세는지. 치료·재활만 false (팀을 떠나는 일이 아니다, KAN-123). */
+  counted: boolean;
   /** 신인 지명권 트레이드의 "2027 신인드래프트 3R"처럼 비고에서 뗀 설명. 보통 null. */
   detail: string | null;
 }
@@ -56,7 +63,17 @@ const DEPARTURE_TYPES = new Map<number, MovementType>([
   [C.RELEASE_SUSPENDED, 'release'],
   [C.VOLUNTARY_RETIRE, 'voluntary_retire'],
   [C.MILITARY_RESERVE, 'military'],
+  [C.REHAB, 'rehab'],
+  [C.FOREIGN_REHAB, 'rehab'],
 ]);
+
+const ARRIVAL_TYPES = new Map<number, MovementType>([
+  [C.REGISTRATION, 'registration'],
+  [C.REINSTATEMENT, 'reinstatement'],
+]);
+
+/** 이탈 목록에 보이되 수에는 세지 않는 종류. */
+const UNCOUNTED_TYPES: ReadonlySet<MovementType> = new Set(['rehab']);
 
 const TEAM_CODE_BY_SHORT_NAME = new Map(
   KBO_TEAMS.map((team) => [team.shortName, team.code]),
@@ -103,6 +120,11 @@ function toMovements(
   const departureType = DEPARTURE_TYPES.get(row.categoryCode);
   if (departureType) {
     return [movement(row, 'out', departureType, null, false, null)];
+  }
+
+  const arrivalType = ARRIVAL_TYPES.get(row.categoryCode);
+  if (arrivalType) {
+    return [movement(row, 'in', arrivalType, null, false, null)];
   }
 
   if (
@@ -195,10 +217,12 @@ function movement(
     teamCode: row.teamCode,
     direction,
     type,
+    category: row.categoryName,
     playerName: isDraftPick ? '신인 지명권' : row.playerName,
     position: row.position,
     otherTeamCode,
     major,
+    counted: !UNCOUNTED_TYPES.has(type),
     detail,
   };
 }
