@@ -31,7 +31,9 @@ main() {
   done
 
   section 'DB'
-  "${COMPOSE[@]}" exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  # 점검 쿼리가 관리자 웹 DB 화면 통계에 앱 쿼리처럼 섞이지 않게 이 세션만 pg_stat_statements에서 뺀다
+  # (docs/DEPLOY_RUNBOOK.md 9.6).
+  "${COMPOSE[@]}" exec -T -e PGOPTIONS='-c pg_stat_statements.track=none' postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
     -c "SELECT COUNT(DISTINCT game_id) AS summary_games, MIN(game_id) AS first_game, MAX(game_id) AS last_game, MAX(updated_at) AS last_saved FROM game_line_scores;" \
     -c "SELECT season_year, series, status, COUNT(*) FROM games WHERE season_year = EXTRACT(YEAR FROM now()) GROUP BY 1, 2, 3 ORDER BY 2, 3;"'
 
