@@ -3,10 +3,14 @@ import { join } from 'path';
 import { Logger } from '@nestjs/common';
 import { GameEventType } from '../../../game-events/domain/entities/game-event.entity';
 import { GameSeries } from '../../../game/domain/entities/game.entity';
-import { HitType } from '../../../plate-appearances/domain/entities/plate-appearance.entity';
+import {
+  HitType,
+  PlateAppearanceResult,
+} from '../../../plate-appearances/domain/entities/plate-appearance.entity';
 import { GameStatsScraper, ScrapedGameRecord } from './game-stats.scraper';
 import { NaverBrowserClient } from './naver-browser.client';
 import {
+  classifyResultText,
   parseRelayItems,
   parseSubstitution,
   PlayByPlayScraper,
@@ -449,5 +453,37 @@ describe('PlayerLookup', () => {
     expect(lookup.find('이승민', 'HM')).toBeNull();
     expect(lookup.find('김태훈', 'HM')).toBe(3);
     expect(lookup.find('없음', 'HM', 'AW')).toBeNull();
+  });
+});
+
+describe('classifyResultText', () => {
+  it.each([
+    ['3루수 앞 번트안타', PlateAppearanceResult.HIT, HitType.SINGLE, true],
+    ['투수 왼쪽 앞 번트안타', PlateAppearanceResult.HIT, HitType.SINGLE, true],
+    [
+      '포수 스트라이크 낫 아웃 (포수 태그아웃)',
+      PlateAppearanceResult.STRIKEOUT,
+      null,
+      true,
+    ],
+    [
+      '포수 스트라이크 낫 아웃 (포수->1루수 1루 터치아웃)',
+      PlateAppearanceResult.STRIKEOUT,
+      null,
+      true,
+    ],
+    ['스트라이크 낫아웃 폭투', PlateAppearanceResult.STRIKEOUT, null, true],
+    [
+      '포수 스트라이크 낫아웃 실책으로 출루 (포수 송구 실책->1루수)',
+      PlateAppearanceResult.STRIKEOUT,
+      null,
+      true,
+    ],
+    ['헛스윙 삼진', PlateAppearanceResult.STRIKEOUT, null, true],
+    ['중견수 앞 1루타', PlateAppearanceResult.HIT, HitType.SINGLE, true],
+    ['투수 희생번트 아웃', PlateAppearanceResult.SACRIFICE, null, false],
+    ['유격수 앞 땅볼로 출루', PlateAppearanceResult.OTHER_OUT, null, true],
+  ])('%s → %s', (text, result, hitType, isAtBat) => {
+    expect(classifyResultText(text)).toEqual({ result, hitType, isAtBat });
   });
 });

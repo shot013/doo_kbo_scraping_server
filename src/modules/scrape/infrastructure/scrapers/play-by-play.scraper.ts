@@ -580,7 +580,12 @@ function extractResultText(text: string): string {
     : text.slice(separatorIndex + 3).trim();
 }
 
-function classifyResultText(text: string): {
+/**
+ * 타석 결과 문구를 분류한다. 공식 기록과 맞춰야 하는 두 경우(2026 정규시즌 운영 데이터로 확인):
+ * "…번트안타"는 "1루타" 글자가 없어도 안타이고, "스트라이크 낫 아웃/낫아웃"은 "삼진" 글자가
+ * 없어도 투수 탈삼진·타자 삼진(타수 포함)으로 기록된다.
+ */
+export function classifyResultText(text: string): {
   result: PlateAppearanceResult;
   hitType: HitType | null;
   isAtBat: boolean;
@@ -606,14 +611,22 @@ function classifyResultText(text: string): {
       isAtBat: true,
     };
   }
-  if (text.includes('1루타') || text.includes('내야안타')) {
+  if (
+    text.includes('1루타') ||
+    text.includes('내야안타') ||
+    text.includes('번트안타')
+  ) {
     return {
       result: PlateAppearanceResult.HIT,
       hitType: HitType.SINGLE,
       isAtBat: true,
     };
   }
-  if (text.includes('삼진')) {
+  if (
+    text.includes('삼진') ||
+    text.includes('낫 아웃') ||
+    text.includes('낫아웃')
+  ) {
     return {
       result: PlateAppearanceResult.STRIKEOUT,
       hitType: null,
