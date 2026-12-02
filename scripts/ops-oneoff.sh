@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-off read-only (KAN-123): sample raw JSON of KBO GetTradeList for bdSc 5, 9, 21, 23 (new categories).
+# One-off read-only (KAN-123): sample raw JSON of KBO GetTradeList for bdSc 5, 9, 21, 23 (new categories). bdSc 5 again in a small page (100 rows was cut).
 main() {
 UA='Mozilla/5.0'
 KBO=https://www.koreabaseball.com
@@ -13,8 +13,7 @@ fetch() { # seasonId monthId bdSc pageNo listCount
     "$KBO/ws/Player.asmx/GetTradeList" | head -c 60000
   echo
 }
-for y in 2026 2025; do
-  for c in 5 9 21 23; do fetch $y 0 $c 1 100; done
-done
+fetch 2026 0 5 1 10
+fetch 2025 0 5 1 10
 }
 main </dev/null
