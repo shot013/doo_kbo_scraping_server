@@ -1,10 +1,13 @@
 name: CI
 
+# develop으로 가는 기능 PR과 develop push(= 기능 PR 머지)에서는 돌리지 않는다.
+# 기능 PR은 로컬 검증(/verify)과 저장소 AI 리뷰어 검토로 머지한다 (2026-12-02 결정).
+# develop → main 릴리스 PR과 main push에서만 검사한다.
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main]
   push:
-    branches: [main, develop]
+    branches: [main]
   # deploy.yaml이 배포 전에 같은 검사를 돌리려고 호출한다.
   workflow_call:
 

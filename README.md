@@ -32,7 +32,7 @@
 | 캐시 | `@nestjs/cache-manager` 인메모리 캐시 (순위·팀·기록·경기 요약 조회, `CACHE_TTL_MS` 기본 5분) |
 | 모니터링 | Sentry (`@sentry/nestjs`), 스크랩 소스별 성공/실패·소요시간을 `scrape-source-health` 테이블에 기록 |
 | 코드 품질 | ESLint 9 (`typescript-eslint` `recommendedTypeChecked`, 경고 0개), Prettier, Jest 30 |
-| CI | GitHub Actions — PR과 push마다 `format:check` → `lint:check` → `test` |
+| CI | GitHub Actions — `main`으로의 릴리스 PR과 `main` push에서 `format:check` → `lint:check` → `test` (`develop`으로의 기능 PR에서는 돌지 않음) |
 | 배포 | Docker 멀티 스테이지 빌드 + docker compose (앱 · Postgres · 마이그레이션 러너), AWS EC2 |
 | AI 개발 환경 | Claude Code + 공용 하네스 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit) |
 
@@ -136,7 +136,8 @@ flowchart TD
   COMMIT -.->|"git 명령 전 훅"| GUARD_GIT["guard-git<br/>브랜치명 · Conventional Commits<br/>· main 직접 push 차단"]
   COMMIT --> CONFLICT["develop과 충돌 확인<br/>git fetch · git merge-tree"]
   CONFLICT --> PR["PR 생성<br/>base = develop · PR 템플릿 체크리스트"]
-  PR --> CI["GitHub Actions CI<br/>format:check → lint:check → test"]
+  PR --> REVIEW["nest-reviewer 검토 후 develop에 스쿼시 머지<br/>(develop PR에는 CI 없음)"]
+  REVIEW -.->|"릴리스 PR develop → main"| CI["GitHub Actions CI<br/>format:check → lint:check → test"]
 ```
 
 ### 예시: 선수 상세 페이지의 "상대 타자별 삼진율" 기능
@@ -327,7 +328,7 @@ npm run test           # 전체 테스트
 
 - `position`: `PITCHER`\|`CATCHER`\|`INFIELDER`\|`OUTFIELDER` (대소문자 무관). `seasonYear` 미지정 시 현재 시즌
 - 목록 응답의 각 선수에는 시즌 대표 기록(`primaryStat`, 없으면 `"기록 없음"`)이, 상세 응답에는 시즌 타/투 기록 라인(`statLines`)과 상대팀별 타율(타자)/피안타율(투수) 목록(`vsTeamStats`, 팀별 `teamCode`/`teamName`/`games`/`avg`)이 포함됨
-- 상세 응답에는 추가로 타자 전용 `vsPitcherStats`(상대 투수별 안타율: `pitcherId`/`pitcherName`/`pitcherTeamCode`/`atBats`/`hits`/`avg`)와 투수 전용 `vsBatterStats`(상대 타자별 삼진율: `batterId`/`batterName`/`batterTeamCode`/`atBats`/`strikeouts`/`strikeoutRate`)가 포함됨(포지션에 맞지 않는 쪽은 빈 배열). `plate-appearances`(타석 단위 문자중계 스크랩)를 시즌 단위로 집계해 만듦
+- 상세 응답에는 추가로 타자 전용 `vsPitcherStats`(상대 투수별 안타율: `pitcherId`/`pitcherName`/`pitcherTeamCode`/`atBats`/`hits`/`avg`)와 투수 전용 `vsBatterStats`(상대 타자별 삼진율: `batterId`/`batterName`/`batterTeamCode`/`atBats`/`strikeouts`/`strikeoutRate`)가 포함됨(포지션에 맞지 않는 쪽은 빈 배열). `plate-appearances`(타석 단위 문자중계 스크랩)를 시즌 단위로 집계해 만듦. 공식 기록과 같게 "번트안타"는 안타(타수 포함), "스트라이크 낫아웃"은 삼진(타수 포함)으로 셈. `strikeoutRate`는 삼진 ÷ 타수
 - `vsTeamStats`/`vsPitcherStats`/`vsBatterStats`는 정규시즌 경기만 집계함 (포스트시즌 제외)
 - `vsPitcherStats`/`vsBatterStats`는 표본이 너무 적은 매치업(예: 1타수 1안타)을 걸러내기 위해 시즌 개막 이후 경과 개월 수에 비례하는 최소 타수 기준(`minAtBats`)을 만족하는 매치업만 포함함 — 자세한 산출 근거는 [`docs/MATCHUP_SAMPLE_THRESHOLD.md`](docs/MATCHUP_SAMPLE_THRESHOLD.md) 참고
 
