@@ -1,19 +1,13 @@
 #!/usr/bin/env bash
-# One-off read-only (KAN-123): sample raw JSON of KBO GetTradeList for bdSc 5, 9, 21, 23 (new categories). bdSc 5 again in a small page (100 rows was cut).
+# One-off read-only diagnostics (not for merge): verify first scheduled kbo-player-movements run at 10:00 KST 2026-12-02. KAN-113.
 main() {
-UA='Mozilla/5.0'
-KBO=https://www.koreabaseball.com
-fetch() { # seasonId monthId bdSc pageNo listCount
-  sleep 2
-  echo "== season=$1 month=$2 bdSc=$3 page=$4 list=$5"
-  curl -s -m 20 -A "$UA" -X POST \
-    -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'X-Requested-With: XMLHttpRequest' \
-    -H "Referer: $KBO/Player/Trade.aspx" \
-    --data "seasonId=$1&monthId=$2&bdSc=$3&teamName=&searchIf=&pageNo=$4&listCount=$5" \
-    "$KBO/ws/Player.asmx/GetTradeList" | head -c 60000
-  echo
-}
-fetch 2026 0 5 1 10
-fetch 2025 0 5 1 10
+cd ~/doo_kbo_scraping_server
+KEY=$(grep '^ADMIN_API_KEY=' .env | cut -d= -f2- | tr -d "'")
+psql_q() { docker compose -f docker-compose.prod.yml exec -T postgres sh -c "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -c \"$1\""; }
+echo "== health"; curl -s -H "X-Admin-Key: $KEY" 'http://localhost:3651/scrape-source-health?limit=100' | grep -o '{[^{}]*kbo-player-movements[^{}]*}' | head -3
+echo "== counts"; psql_q 'SELECT count(*), max(updated_at), max(created_at), max(announced_on) FROM player_transactions'
+echo "== status"; curl -s -H "X-Admin-Key: $KEY" 'http://localhost:3651/admin/scrape/status' | grep -o '{[^{}]*kbo-player-movements[^{}]*}' | head -1
+echo "== GET"; curl -s -m 20 -w '\nHTTP %{http_code}\n' 'http://localhost:3651/player-movements?limit=1' | grep -o '"total":[0-9]*\|"lastScrapedAt":"[^"]*"\|HTTP [0-9]*'
+echo "== app log"; docker compose -f docker-compose.prod.yml logs --since 2h --no-color app | grep -iE 'PlayerTransaction|PlayerMovement|error' | grep -v RouterExplorer | tail -10
 }
 main </dev/null
