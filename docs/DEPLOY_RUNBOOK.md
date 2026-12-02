@@ -138,7 +138,8 @@ Server Status에 없는 조회(특정 행 `SELECT`, 로그 grep, 특정 API 응�
 2. 스크립트 규칙:
    - 전체를 `main() { ... }`로 감싸고 마지막 줄을 `main </dev/null`로 합니다 (8장 stdin 문제).
    - 읽기만 합니다. `INSERT/UPDATE/DELETE`, `POST`, `restart`는 넣지 않습니다.
-   - DB: `docker compose -f docker-compose.prod.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT ..."'`
+   - DB: `docker compose -f docker-compose.prod.yml exec -T -e PGOPTIONS='-c pg_stat_statements.track=none' postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT ..."'`
+     `PGOPTIONS`는 점검 쿼리를 DB 화면 통계에서 빼는 설정입니다(9.6). 빠뜨리면 점검 쿼리가 앱 쿼리처럼 화면에 남습니다.
    - 로그: `docker compose -f docker-compose.prod.yml logs --since 3h --no-color app | grep '<키워드>'`
    - API: `curl -s -w '%{http_code}\n' 'http://localhost:3651/...'`
 3. 커밋하고 push 하면 실행됩니다. 결과 찾기:
@@ -258,6 +259,8 @@ AWS 콘솔 → CloudFront → 배포 생성. **한 번 만든 배포는 지우�
 DB 화면의 쿼리 지표는 Postgres 확장 `pg_stat_statements`로 모읍니다. `docker-compose.prod.yml`의 `postgres` `command`에 `shared_preload_libraries=pg_stat_statements`(추적 쿼리 500개, 최상위 쿼리만, 유틸리티 문장 제외)가 있고, 마이그레이션 `CreateDbMetrics`가 확장을 만듭니다. 설정을 처음 반영하는 배포에서 DB가 한 번 재시작됩니다(1장 6번, 승인 필요).
 
 서버는 매시 정각(KST)에 통계를 읽어 직전 1시간 구간으로 `db_query_metrics`에 저장하고 통계를 비웁니다. 그래서 운영 중에 `pg_stat_statements_reset()`을 따로 부르지 않습니다(부르면 그 시간 값이 빠짐). 매일 04:40 KST에 30일 지난 1시간 집계를 하루 단위로 합칩니다.
+
+서버 상태 확인(`scripts/server-status.sh`)과 임시 조회(7.2)의 `psql`은 `PGOPTIONS='-c pg_stat_statements.track=none'`로 그 세션만 통계에서 뺍니다. DB 화면은 쿼리가 읽는 테이블로 기능 이름을 붙여서, 점검 쿼리가 섞이면 "이닝별 점수 조회"처럼 앱 기능이 느린 것으로 보입니다(2026-12-02 확인: 2초짜리 일회성 점검 쿼리와 상태 확인 집계가 앱의 이닝별 점수 쿼리와 같은 이름으로 보였음). 이 설정은 슈퍼유저만 바꿀 수 있고, 운영 DB 사용자(`DB_USERNAME`)는 슈퍼유저입니다.
 
 확인(읽기 전용, 7.2 임시 조회 스크립트):
 ```
