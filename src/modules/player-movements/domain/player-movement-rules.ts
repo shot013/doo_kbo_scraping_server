@@ -16,7 +16,8 @@ export type MovementType =
   | 'military'
   | 'registration'
   | 'reinstatement'
-  | 'rehab';
+  | 'rehab'
+  | 'fa_eligible';
 
 /** 앱에 보이는 선수 한 명의 이동 하나. 공시 한 줄이 영입·이탈 두 항목이 될 수 있다. */
 export interface PlayerMovement {
@@ -24,7 +25,7 @@ export interface PlayerMovement {
   id: string;
   date: string;
   teamCode: string;
-  /** FA 계약인데 잔류·이적을 정하지 못하면 null. */
+  /** FA 계약인데 잔류·이적을 정하지 못했거나 FA 자격취득이면 null. */
   direction: MovementDirection | null;
   type: MovementType;
   /** KBO 표의 항목 이름 그대로 (예: "웨이버", "치료·재활명단"). */
@@ -34,7 +35,7 @@ export interface PlayerMovement {
   otherTeamCode: string | null;
   /** 주요 이동(FA, 트레이드, 2차 드래프트, 보상선수). 그 밖의 종류는 false. */
   major: boolean;
-  /** 구단별 영입·잔류·이탈 수에 세는지. 치료·재활만 false (팀을 떠나는 일이 아니다, KAN-123). */
+  /** 구단별 영입·잔류·이탈 수에 세는지. 치료·재활과 FA 자격취득은 false (팀을 떠나는 일이 아니다, KAN-123). */
   counted: boolean;
   /** 신인 지명권 트레이드의 "2027 신인드래프트 3R"처럼 비고에서 뗀 설명. 보통 null. */
   detail: string | null;
@@ -73,7 +74,10 @@ const ARRIVAL_TYPES = new Map<number, MovementType>([
 ]);
 
 /** 이탈 목록에 보이되 수에는 세지 않는 종류. */
-const UNCOUNTED_TYPES: ReadonlySet<MovementType> = new Set(['rehab']);
+const UNCOUNTED_TYPES: ReadonlySet<MovementType> = new Set([
+  'rehab',
+  'fa_eligible',
+]);
 
 const TEAM_CODE_BY_SHORT_NAME = new Map(
   KBO_TEAMS.map((team) => [team.shortName, team.code]),
@@ -98,7 +102,8 @@ export function parseTransferNote(note: string): {
 
 /**
  * 기간 안의 공시를 앱 항목으로 바꾼다. `history`는 FA 판단에 쓸 자격취득 기록을 담은 더 넓은 범위의
- * 공시이며(기간 안의 것을 포함해도 된다), 자격취득 줄 자체는 결과에 넣지 않는다. 입력 순서를 지킨다.
+ * 공시이며(기간 안의 것을 포함해도 된다). 기간 안의 자격취득 줄은 수에 세지 않는 `fa_eligible`
+ * 항목으로 넣는다(2026-12-02 사용자 결정). 입력 순서를 지킨다.
  */
 export function toPlayerMovements(
   transactions: readonly PlayerTransaction[],
@@ -120,6 +125,10 @@ function toMovements(
   const departureType = DEPARTURE_TYPES.get(row.categoryCode);
   if (departureType) {
     return [movement(row, 'out', departureType, null, false, null)];
+  }
+
+  if (row.categoryCode === C.FA_ELIGIBLE) {
+    return [movement(row, null, 'fa_eligible', null, false, null)];
   }
 
   const arrivalType = ARRIVAL_TYPES.get(row.categoryCode);
