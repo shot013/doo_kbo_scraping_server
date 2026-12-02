@@ -349,8 +349,8 @@ npm run test           # 전체 테스트
 
 - `seasonYear` 미지정 시 대비 중인 시즌: 현재 시즌의 한국시리즈가 끝난(한 팀이 4승) 다음 날부터 다음 해, 그전에는 현재 시즌
 - 기간: `from` = 직전 시즌 한국시리즈 마지막 경기 다음 날(모르면 직전 해 11월 1일), `to` = 그 시즌 한국시리즈 마지막 경기일(안 끝났으면 `null`). `movements`는 날짜 최신순, 같은 날은 공시 순서
-- `direction`: `in`(영입) \| `stay`(잔류) \| `out`(이탈) \| `null`(잔류·이적을 정하지 못한 FA 계약). `type`: `fa` \| `trade` \| `second_draft` \| `compensation` \| `release` \| `voluntary_retire` \| `military` \| `registration` \| `reinstatement` \| `rehab`. `category`는 KBO 표의 항목 이름 그대로(예: "웨이버", "치료·재활명단"). `major`는 앞의 넷이면 `true`. `counted`는 구단별 영입·잔류·이탈 수에 세는지로, `rehab`만 `false`(명세 v1.2, KAN-123)
-- 변환: 트레이드·트레이드(웨이버)·2차 드래프트·FA 보상선수는 비고("키움→롯데")로 받은 구단 `in`과 보낸 구단 `out` 두 항목을 만든다. FA 계약·해외 복귀 FA 계약은 계약일 이전 550일 안의 같은 선수 FA 자격취득(같은 포지션 우선)과 팀이 같으면 `stay`, 다르면 계약 구단 `in` + 원 구단 `out`, 없으면 `null`(해외 복귀 FA는 `in`). 자유계약선수·웨이버·군보류 자유계약선수·자유계약선수-참가활동정지는 `release`, 임의해지는 `voluntary_retire`, 군보류는 `military`(모두 `out`). 소속선수 추가 등록은 `registration`, 임의해지 복귀는 `reinstatement`(둘 다 `in`), 치료·재활명단·재활선수(외국인 선수)는 `rehab`(`out`, `counted: false`). FA 자격취득은 판단에만 쓰고 내려 주지 않는다. 신인 지명권 트레이드는 `playerName` "신인 지명권", `position` "지명권", `detail`에 "2027 신인드래프트 3R"
+- `direction`: `in`(영입) \| `stay`(잔류) \| `out`(이탈) \| `null`(잔류·이적을 정하지 못한 FA 계약, FA 자격취득). `type`: `fa` \| `trade` \| `second_draft` \| `compensation` \| `release` \| `voluntary_retire` \| `military` \| `registration` \| `reinstatement` \| `rehab` \| `fa_eligible`. `category`는 KBO 표의 항목 이름 그대로(예: "웨이버", "치료·재활명단"). `major`는 앞의 넷이면 `true`. `counted`는 구단별 영입·잔류·이탈 수에 세는지로, `rehab`·`fa_eligible`은 `false`(명세 v1.3, KAN-123)
+- 변환: 트레이드·트레이드(웨이버)·2차 드래프트·FA 보상선수는 비고("키움→롯데")로 받은 구단 `in`과 보낸 구단 `out` 두 항목을 만든다. FA 계약·해외 복귀 FA 계약은 계약일 이전 550일 안의 같은 선수 FA 자격취득(같은 포지션 우선)과 팀이 같으면 `stay`, 다르면 계약 구단 `in` + 원 구단 `out`, 없으면 `null`(해외 복귀 FA는 `in`). 자유계약선수·웨이버·군보류 자유계약선수·자유계약선수-참가활동정지는 `release`, 임의해지는 `voluntary_retire`, 군보류는 `military`(모두 `out`). 소속선수 추가 등록은 `registration`, 임의해지 복귀는 `reinstatement`(둘 다 `in`), 치료·재활명단·재활선수(외국인 선수)는 `rehab`(`out`, `counted: false`). FA 자격취득은 FA 계약 판단에 쓰고, 기간 안의 것은 `fa_eligible`(`direction: null`, `counted: false`, 자격을 얻은 구단)로도 내려 준다. 신인 지명권 트레이드는 `playerName` "신인 지명권", `position` "지명권", `detail`에 "2027 신인드래프트 3R"
 - `lastScrapedAt`: 마지막으로 수집에 성공해 저장한 시각(없으면 `null`). 저장: `player_transactions`(KBO 원본 공시 한 줄씩). 잘못 들어온 줄은 관리 화면 없이 DB에서 직접 고친다. 명세 원문은 지라 KAN-113 댓글
 - 다음 시즌 개막일은 새 API 없이 `GET /games?seasonYear=<다음 시즌>&series=REGULAR&sortBy=scheduledAt&limit=10`의 첫 `gameDate`로 본다
 
@@ -484,7 +484,7 @@ Controller (application/*.controller.ts)
 
 예: `GET /games` → `GameController.findAll` → `GameService.findAll` → `GAME_REPOSITORY` 토큰으로 주입된 구현체가 쿼리 실행 → ORM 결과를 domain `Game` 엔티티로 변환해 페이지네이션 응답으로 반환. `Game Stats`/`Standings`/`Scrape Source Health` 조회도 동일한 구조입니다.
 
-- `GET /player-movements`는 `PlayerMovementsController` → `PlayerMovementsService`가 `GameService.findAll()`(한국시리즈 종료 경기)로 시즌 대비 기간을 정하고 → `PLAYER_TRANSACTION_REPOSITORY` 구현체가 기간 시작 550일 전부터의 공시를 한 번에 읽어 → domain `toPlayerMovements()`가 기간 안의 공시를 영입·잔류·이탈 항목으로 바꿈(앞쪽 FA 자격취득은 FA 판단에만 씀)
+- `GET /player-movements`는 `PlayerMovementsController` → `PlayerMovementsService`가 `GameService.findAll()`(한국시리즈 종료 경기)로 시즌 대비 기간을 정하고 → `PLAYER_TRANSACTION_REPOSITORY` 구현체가 기간 시작 550일 전부터의 공시를 한 번에 읽어 → domain `toPlayerMovements()`가 기간 안의 공시를 영입·잔류·이탈 항목으로 바꿈(앞쪽 FA 자격취득은 FA 판단에만 쓰고, 기간 안의 자격취득은 `fa_eligible`로 따로 내려 줌)
 - `GET /app-notices/active`는 `AppNoticesController` → `AppNoticesService` → `APP_NOTICE_REPOSITORY` 구현체가 켜진 공지만 읽고 → domain `selectActiveNotice()`가 기간·버전·우선순위로 하나를 고름. 관리자 API(`AdminAppNoticesController`, `AdminAuthGuard`)는 `parseNoticePatch()`로 보낸 필드를 검증하고 `mergeNotice()`로 기존 값과 합쳐 저장
 - `POST /app-events`는 앱이 직접 호출하는 쓰기 API입니다. `AppEventsController`가 호출 빈도를 세고 묶음 모양을 본 뒤 → `AppEventsService`가 이벤트별로 형식을 걸러 `APP_METRICS_REPOSITORY` 구현체로 한 번에 insert(`eventId` 충돌은 건너뜀) → 새로 저장된 이벤트만 `AppMetricsCollector`가 메모리에서 1시간 구간별로 합산해 1분마다 집계 테이블에 씀
 

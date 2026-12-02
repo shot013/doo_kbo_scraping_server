@@ -16,6 +16,7 @@ let nextId = 1;
 /** KBO 표의 항목 이름 (2026-12 원본 그대로). */
 const CATEGORY_NAMES: Record<number, string> = {
   [C.TRADE]: '트레이드',
+  [C.FA_ELIGIBLE]: 'FA 자격취득',
   [C.REGISTRATION]: '소속선수 추가 등록',
   [C.REINSTATEMENT]: '임의해지 복귀',
   [C.REHAB]: '치료·재활명단',
@@ -267,10 +268,25 @@ describe('toPlayerMovements', () => {
     ]);
   });
 
-  it('FA 자격취득 줄은 결과에 넣지 않는다', () => {
+  it('FA 자격취득은 수에 세지 않는 방향 없는 항목이다', () => {
     const eligible = row('2026-11-16', C.FA_ELIGIBLE, 'SK', '문승원', '투수');
 
-    expect(toPlayerMovements([eligible], [eligible])).toEqual([]);
+    expect(toPlayerMovements([eligible], [eligible])).toEqual([
+      {
+        id: '1-fa',
+        date: '2026-11-16',
+        teamCode: 'SK',
+        direction: null,
+        type: 'fa_eligible',
+        category: 'FA 자격취득',
+        playerName: '문승원',
+        position: '투수',
+        otherTeamCode: null,
+        major: false,
+        counted: false,
+        detail: null,
+      },
+    ]);
   });
 
   it('FA 계약 팀이 자격취득 팀과 같으면 잔류 한 항목이다', () => {
