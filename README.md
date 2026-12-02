@@ -32,7 +32,7 @@
 | 캐시 | `@nestjs/cache-manager` 인메모리 캐시 (순위·팀·기록·경기 요약 조회, `CACHE_TTL_MS` 기본 5분) |
 | 모니터링 | Sentry (`@sentry/nestjs`), 스크랩 소스별 성공/실패·소요시간을 `scrape-source-health` 테이블에 기록 |
 | 코드 품질 | ESLint 9 (`typescript-eslint` `recommendedTypeChecked`, 경고 0개), Prettier, Jest 30 |
-| CI | GitHub Actions — PR과 push마다 `format:check` → `lint:check` → `test` |
+| CI | GitHub Actions — `main`으로의 릴리스 PR과 `main` push에서 `format:check` → `lint:check` → `test` (`develop`으로의 기능 PR에서는 돌지 않음) |
 | 배포 | Docker 멀티 스테이지 빌드 + docker compose (앱 · Postgres · 마이그레이션 러너), AWS EC2 |
 | AI 개발 환경 | Claude Code + 공용 하네스 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit) |
 
@@ -136,7 +136,8 @@ flowchart TD
   COMMIT -.->|"git 명령 전 훅"| GUARD_GIT["guard-git<br/>브랜치명 · Conventional Commits<br/>· main 직접 push 차단"]
   COMMIT --> CONFLICT["develop과 충돌 확인<br/>git fetch · git merge-tree"]
   CONFLICT --> PR["PR 생성<br/>base = develop · PR 템플릿 체크리스트"]
-  PR --> CI["GitHub Actions CI<br/>format:check → lint:check → test"]
+  PR --> REVIEW["nest-reviewer 검토 후 develop에 스쿼시 머지<br/>(develop PR에는 CI 없음)"]
+  REVIEW -.->|"릴리스 PR develop → main"| CI["GitHub Actions CI<br/>format:check → lint:check → test"]
 ```
 
 ### 예시: 선수 상세 페이지의 "상대 타자별 삼진율" 기능

@@ -23,7 +23,7 @@
    git log --oneline origin/main..origin/develop
    ```
    - 확인 기준: 배포하려는 커밋만 보이고, 의도하지 않은 커밋이 없습니다.
-2. `develop`의 CI가 초록인지 확인합니다 (Actions 탭 또는 `gh api "repos/REPO/actions/runs?branch=develop&per_page=1" --jq '.workflow_runs[0].conclusion'` → `success`).
+2. `develop`에는 CI가 돌지 않습니다(기능 PR은 리뷰어 검토로 머지). 검사 결과는 2장의 릴리스 PR CI에서 처음 확인하므로, 실패하면 병합하지 않고 `develop`에서 고칩니다.
 3. 새 마이그레이션이 있는지 확인합니다.
    ```
    git diff --stat origin/main origin/develop -- src/database/migrations
