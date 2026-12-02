@@ -290,19 +290,20 @@ flowchart LR
 
 ## 5. 빌드와 배포
 
-PR은 `develop`으로, 릴리스는 `develop`에서 `main`으로 합칩니다. `main`에 합쳐지면 검사를 다시 돌린 뒤 GitHub Actions가 SSH로 서버에서 배포 스크립트를 실행합니다. 서버 접속은 GitHub Actions로만 합니다.
+PR은 `develop`으로 합치고 이때는 CI 없이 로컬 검증과 리뷰어 검토만 거칩니다. 릴리스는 `develop`에서 `main`으로 합칩니다. `main`에 합쳐지면 검사를 다시 돌린 뒤 GitHub Actions가 SSH로 서버에서 배포 스크립트를 실행합니다. 서버 접속은 GitHub Actions로만 합니다.
 
 ```mermaid
 flowchart LR
-  PR["기능 PR → develop"] --> CI["CI<br/>포맷 → 린트 → 테스트"]
-  REL["릴리스 PR<br/>develop → main"] --> DEPLOY["Deploy 워크플로<br/>CI 재실행"]
+  PR["기능 PR → develop"] --> REVIEW["로컬 /verify + nest-reviewer<br/>CI 없이 스쿼시 머지"]
+  REL["릴리스 PR<br/>develop → main"] --> CI["CI<br/>포맷 → 린트 → 테스트"]
+  REL --> DEPLOY["Deploy 워크플로<br/>CI 재실행"]
   DEPLOY -- "SSH (러너 IP만 잠깐 허용)" --> SH["scripts/deploy.sh (EC2)"]
   SH --> S1["사전 점검<br/>백필 중이면 중단"] --> S2["main 가져오기"] --> S3["DB 백업"] --> S4["이미지 빌드<br/>app · migrate"] --> S4B["postgres 설정 반영<br/>바뀐 경우만 DB 재시작"] --> S5["마이그레이션"] --> S6["app 재기동"] --> S7["헬스체크<br/>/games 200"]
 ```
 
 | 워크플로 | 언제 | 하는 일 |
 | --- | --- | --- |
-| CI | PR과 `develop`·`main` push | 포맷, 린트, 테스트 |
+| CI | `main`으로의 PR과 `main` push | 포맷, 린트, 테스트 |
 | Deploy | `main` push, 수동 | CI 후 서버 배포 (위 그림) |
 | Server Status | 수동 | 서버 상태 읽기 전용 조회 |
 | Admin Setup | 수동 | 관리자 계정·CloudFront 헤더 값을 서버 `.env`에 넣고 app 재기동 |
