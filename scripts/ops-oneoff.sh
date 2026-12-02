@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Read-only: docker 재시작 뒤 메모리 확인.
+# 사용자 승인(2026-12-02 16:51 KST): Docker 빌드 캐시만 삭제. 이미지·컨테이너·볼륨(DB)은 건드리지 않는다.
 main() {
-free -m | sed -n 2,3p
-ps -o rss=,comm= -C dockerd | awk '{print "dockerd rss="int($1/1024)"MB"}'
+df -h / | tail -1; docker system df
+docker builder prune -af 2>&1 | tail -2
+df -h / | tail -1; docker system df
+curl -s -o /dev/null -w 'health %{http_code}\n' 'http://localhost:3651/games?limit=1'
 }
 main </dev/null
