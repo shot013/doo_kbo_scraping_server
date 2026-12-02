@@ -92,26 +92,6 @@ jobs:
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
             "${EC2_USER}@${EC2_HOST}" 'bash -s' <scripts/ops-oneoff.sh
 
-      - name: AWS read-only facts
-        if: github.ref == 'refs/heads/chore/ops-run'
-        continue-on-error: true
-        shell: bash {0}
-        run: |
-          id=$(ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "${EC2_USER}@${EC2_HOST}" 'T=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60"); curl -s -H "X-aws-ec2-metadata-token: $T" http://169.254.169.254/latest/meta-data/instance-id')
-          echo "instance: $id"
-          aws sts get-caller-identity --query Arn --output text 2>&1 | sed 's/[0-9]\{12\}/<acct>/'
-          aws ec2 describe-instances --instance-ids "$id" --query 'Reservations[0].Instances[0].[InstanceType,LaunchTime]' --output text 2>&1 | head -3
-          for m in CPUUtilization CPUCreditBalance; do
-            echo "-- $m daily max/avg 30d"
-            aws cloudwatch get-metric-statistics --namespace AWS/EC2 --metric-name $m --dimensions Name=InstanceId,Value=$id \
-              --start-time $(date -u -d '30 days ago' +%FT%TZ) --end-time $(date -u +%FT%TZ) --period 86400 --statistics Maximum Average \
-              --query 'sort_by(Datapoints,&Timestamp)[].[Timestamp,Maximum,Average]' --output text 2>&1 | head -40
-          done
-          echo "-- free tier plan"; aws freetier get-account-plan-state --output json 2>&1 | head -30
-          echo "-- free tier usage"; aws freetier get-free-tier-usage --output text 2>&1 | head -30
-          echo "-- cost"; aws ce get-cost-and-usage --time-period Start=$(date -u -d '90 days ago' +%F),End=$(date -u +%F) --granularity MONTHLY --metrics UnblendedCost --output text 2>&1 | head -20
-          exit 0
-
       - name: Revoke SSH from this runner
         if: always() && env.RUNNER_IP != ''
         run: |
