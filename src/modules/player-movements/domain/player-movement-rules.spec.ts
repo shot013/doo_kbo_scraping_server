@@ -13,6 +13,15 @@ import {
 
 let nextId = 1;
 
+/** KBO 표의 항목 이름 (2026-12 원본 그대로). */
+const CATEGORY_NAMES: Record<number, string> = {
+  [C.TRADE]: '트레이드',
+  [C.REGISTRATION]: '소속선수 추가 등록',
+  [C.REINSTATEMENT]: '임의해지 복귀',
+  [C.REHAB]: '치료·재활명단',
+  [C.FOREIGN_REHAB]: '재활선수(외국인 선수)',
+};
+
 function row(
   announcedOn: string,
   categoryCode: number,
@@ -26,7 +35,7 @@ function row(
     id: nextId++,
     announcedOn,
     categoryCode,
-    categoryName: '',
+    categoryName: CATEGORY_NAMES[categoryCode] ?? '',
     teamCode,
     playerName,
     position,
@@ -76,10 +85,12 @@ describe('toPlayerMovements', () => {
         teamCode: 'LT',
         direction: 'in',
         type: 'trade',
+        category: '트레이드',
         playerName: '임지열',
         position: '외야수',
         otherTeamCode: 'WO',
         major: true,
+        counted: true,
         detail: null,
       },
       {
@@ -88,10 +99,12 @@ describe('toPlayerMovements', () => {
         teamCode: 'WO',
         direction: 'out',
         type: 'trade',
+        category: '트레이드',
         playerName: '임지열',
         position: '외야수',
         otherTeamCode: 'LT',
         major: true,
+        counted: true,
         detail: null,
       },
     ]);
@@ -156,7 +169,7 @@ describe('toPlayerMovements', () => {
     ]);
   });
 
-  it('방출·웨이버·임의해지·군보류는 접어 두는 이탈이다', () => {
+  it('방출·웨이버·임의해지·군보류는 주요 이동이 아닌 이탈이다', () => {
     const rows = [
       row('2026-11-30', C.FREE_AGENT_RELEASE, 'LG', 'a', '포수'),
       row('2026-10-12', C.WAIVER, 'SK', 'b', '투수'),
@@ -167,14 +180,90 @@ describe('toPlayerMovements', () => {
     ];
 
     expect(
-      toPlayerMovements(rows, []).map((m) => [m.type, m.direction, m.major]),
+      toPlayerMovements(rows, []).map((m) => [
+        m.type,
+        m.direction,
+        m.major,
+        m.counted,
+      ]),
     ).toEqual([
-      ['release', 'out', false],
-      ['release', 'out', false],
-      ['release', 'out', false],
-      ['release', 'out', false],
-      ['voluntary_retire', 'out', false],
-      ['military', 'out', false],
+      ['release', 'out', false, true],
+      ['release', 'out', false, true],
+      ['release', 'out', false, true],
+      ['release', 'out', false, true],
+      ['voluntary_retire', 'out', false, true],
+      ['military', 'out', false, true],
+    ]);
+  });
+
+  it('소속선수 추가 등록과 임의해지 복귀는 수에 세는 영입이다', () => {
+    const rows = [
+      row(
+        '2026-09-17',
+        C.REGISTRATION,
+        'HT',
+        '박종혁',
+        '내야수',
+        '육성선수 말소',
+      ),
+      row(
+        '2026-09-02',
+        C.REINSTATEMENT,
+        'LG',
+        '고우석',
+        '투수',
+        '임의해지일:2024.2.14',
+      ),
+    ];
+
+    expect(toPlayerMovements(rows, [])).toEqual([
+      expect.objectContaining({
+        id: '1-in',
+        teamCode: 'HT',
+        direction: 'in',
+        type: 'registration',
+        category: '소속선수 추가 등록',
+        otherTeamCode: null,
+        major: false,
+        counted: true,
+        detail: null,
+      }),
+      expect.objectContaining({
+        id: '2-in',
+        teamCode: 'LG',
+        direction: 'in',
+        type: 'reinstatement',
+        category: '임의해지 복귀',
+        major: false,
+        counted: true,
+      }),
+    ]);
+  });
+
+  it('치료·재활명단과 외국인 재활선수는 수에 세지 않는 이탈이다', () => {
+    const rows = [
+      row('2026-10-20', C.REHAB, 'SS', '이승현', '투수', '10일'),
+      row(
+        '2026-09-08',
+        C.FOREIGN_REHAB,
+        'NC',
+        '테일러',
+        '투수',
+        '9.14 클레빈저 대체 외국인선수 등록',
+      ),
+    ];
+
+    expect(
+      toPlayerMovements(rows, []).map((m) => [
+        m.type,
+        m.category,
+        m.direction,
+        m.major,
+        m.counted,
+      ]),
+    ).toEqual([
+      ['rehab', '치료·재활명단', 'out', false, false],
+      ['rehab', '재활선수(외국인 선수)', 'out', false, false],
     ]);
   });
 

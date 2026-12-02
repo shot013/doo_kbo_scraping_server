@@ -11,7 +11,7 @@ export const PLAYER_TRANSACTION_SOURCE_URL =
 export const PLAYER_TRANSACTION_AJAX_URL =
   'https://www.koreabaseball.com/ws/Player.asmx/GetTradeList';
 
-/** 한 번에 받는 줄 수. 2026년 가장 많은 항목(군보류)이 한 해 39줄이라 보통 항목마다 한 번이면 된다. */
+/** 한 번에 받는 줄 수. 2026년 가장 많은 항목(소속선수 추가 등록)이 한 해 81줄이라 보통 항목마다 한 번이면 된다. */
 export const PLAYER_TRANSACTION_PAGE_SIZE = 100;
 /** robots.txt가 자동 수집을 막아 둔 사이트라 요청 수를 작게 유지하고 요청 사이를 넉넉히 띄운다. */
 const REQUEST_DELAY_MS = 1000;

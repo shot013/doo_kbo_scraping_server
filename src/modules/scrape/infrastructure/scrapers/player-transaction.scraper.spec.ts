@@ -98,6 +98,56 @@ describe('parseTradeListPage', () => {
     ).toHaveLength(8);
   });
 
+  it('새로 수집하는 항목(5·9·21·23)의 실제 응답을 읽는다 (KAN-123)', () => {
+    const registration = parseTradeListPage(
+      loadFixture('kbo-trade-list-2026-bdsc5-registration-page1.json'),
+      C.REGISTRATION,
+    );
+    expect(registration.totalCount).toBe(81);
+    expect(registration.rows).toHaveLength(10);
+    expect(registration.rows[0]).toEqual({
+      announcedOn: '2026-09-17',
+      categoryCode: C.REGISTRATION,
+      categoryName: '소속선수 추가 등록',
+      teamCode: 'HT',
+      playerName: '박종혁',
+      position: '내야수',
+      note: '육성선수 말소',
+    });
+    expect(
+      parseTradeListPage(
+        loadFixture('kbo-trade-list-2026-bdsc9-reinstatement.json'),
+        C.REINSTATEMENT,
+      ).rows,
+    ).toEqual([
+      expect.objectContaining({
+        teamCode: 'LG',
+        playerName: '고우석',
+        note: '임의해지일:2024.2.14',
+      }),
+    ]);
+    const rehab = parseTradeListPage(
+      loadFixture('kbo-trade-list-2026-bdsc21-rehab.json'),
+      C.REHAB,
+    );
+    expect(rehab.rows).toHaveLength(28);
+    expect(rehab.rows[0]).toMatchObject({
+      categoryName: '치료·재활명단',
+      teamCode: 'SS',
+      note: '10일',
+    });
+    const foreignRehab = parseTradeListPage(
+      loadFixture('kbo-trade-list-2026-bdsc23-foreign-rehab.json'),
+      C.FOREIGN_REHAB,
+    );
+    expect(foreignRehab.rows).toHaveLength(12);
+    expect(foreignRehab.rows[0]).toMatchObject({
+      categoryName: '재활선수(외국인 선수)',
+      teamCode: 'NC',
+      playerName: '테일러',
+    });
+  });
+
   it('쪽을 넘겨 줄이 없으면 빈 목록과 전체 개수를 준다', () => {
     expect(
       parseTradeListPage(
