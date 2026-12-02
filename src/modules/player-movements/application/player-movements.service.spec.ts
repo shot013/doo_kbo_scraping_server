@@ -125,7 +125,7 @@ describe('PlayerMovementsService.findBySeason', () => {
     });
   });
 
-  it('기간 앞의 FA 자격취득까지 읽어 판단하고 기간 안의 공시만 내려 준다', async () => {
+  it('기간 앞의 공시까지 읽어 FA를 판단하고 기간 안의 공시만 내려 준다', async () => {
     findBetween.mockResolvedValue([
       tx(3, '2026-11-30', C.FA_CONTRACT, 'SK', '문승원'),
       tx(2, '2026-11-16', C.FA_ELIGIBLE, 'SK', '문승원'),
@@ -137,6 +137,7 @@ describe('PlayerMovementsService.findBySeason', () => {
     expect(findBetween).toHaveBeenCalledWith('2025-05-08', null);
     expect(result.movements).toEqual([
       expect.objectContaining({ id: '3-stay', direction: 'stay' }),
+      expect.objectContaining({ id: '2-fa', type: 'fa_eligible' }),
     ]);
   });
 
