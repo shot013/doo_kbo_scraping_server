@@ -7,6 +7,7 @@ import {
   EVENING_HOURS,
   OFF_SEASON_HOUR,
   PLAYER_MOVEMENT_HOURS,
+  PLAYER_MOVEMENT_MINUTE,
 } from './scrape-schedule';
 
 /** 예정 회차가 지나고 이만큼 실행 기록이 없으면 멈춤으로 본다. */
@@ -33,6 +34,8 @@ interface ScheduledSource {
   kind: ScrapeScheduleKind.SCHEDULED;
   /** 이 소스가 도는 KST 정각 목록. 스케줄러와 같은 상수에서 만든다. */
   hours: (inSeason: boolean) => number[];
+  /** 회차가 정각이 아니면 그 분. 스케줄러 크론의 분과 같은 상수를 쓴다. */
+  minute?: number;
 }
 
 interface GameDaySource {
@@ -89,6 +92,7 @@ export const SCRAPE_SOURCES: ScrapeSourceSpec[] = [
     sourceName: 'kbo-player-movements',
     kind: ScrapeScheduleKind.SCHEDULED,
     hours: () => PLAYER_MOVEMENT_HOURS,
+    minute: PLAYER_MOVEMENT_MINUTE,
   },
   {
     sourceName: 'naver-box-score',
@@ -124,34 +128,41 @@ export interface ScrapeSourceStatus extends SourceRunSummary {
   nextExpectedAt: Date | null;
 }
 
-/** KST "YYYY-MM-DD"의 hour시 정각. */
-function kstSlot(date: string, hour: number): Date {
-  return new Date(`${date}T${String(hour).padStart(2, '0')}:00:00+09:00`);
+/** KST "YYYY-MM-DD"의 hour시 minute분. */
+function kstSlot(date: string, hour: number, minute: number): Date {
+  return new Date(
+    `${date}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+09:00`,
+  );
 }
 
-/** now 앞뒤 이틀 안의 KST 정각 회차를 시간순으로. */
-function slotsAround(now: Date, hours: number[]): Date[] {
+/** now 앞뒤 이틀 안의 KST 회차(각 시의 minute분)를 시간순으로. */
+function slotsAround(now: Date, hours: number[], minute: number): Date[] {
   const slots: Date[] = [];
   for (let offset = -2; offset <= 2; offset++) {
     const date = toKst(new Date(now.getTime() + offset * DAY_MS)).date;
-    for (const hour of hours) slots.push(kstSlot(date, hour));
+    for (const hour of hours) slots.push(kstSlot(date, hour, minute));
   }
   return slots.sort((a, b) => a.getTime() - b.getTime());
 }
 
 /** now 이전(같은 시각 포함)의 가장 최근 회차. */
-export function previousSlot(now: Date, hours: number[]): Date | null {
-  const past = slotsAround(now, hours).filter(
+export function previousSlot(
+  now: Date,
+  hours: number[],
+  minute = 0,
+): Date | null {
+  const past = slotsAround(now, hours, minute).filter(
     (slot) => slot.getTime() <= now.getTime(),
   );
   return past.length > 0 ? past[past.length - 1] : null;
 }
 
 /** now 이후의 첫 회차. */
-export function nextSlot(now: Date, hours: number[]): Date | null {
+export function nextSlot(now: Date, hours: number[], minute = 0): Date | null {
   return (
-    slotsAround(now, hours).find((slot) => slot.getTime() > now.getTime()) ??
-    null
+    slotsAround(now, hours, minute).find(
+      (slot) => slot.getTime() > now.getTime(),
+    ) ?? null
   );
 }
 
@@ -179,14 +190,15 @@ export function evaluateScheduledSource(
   now: Date,
 ): ScrapeSourceStatus {
   const hours = source.hours(inSeason);
-  const expectedAt = previousSlot(now, hours);
+  const minute = source.minute ?? 0;
+  const expectedAt = previousSlot(now, hours, minute);
   return {
     sourceName: source.sourceName,
     schedule: source.kind,
     ...run,
     state: judge(run, expectedAt, now),
     expectedAt,
-    nextExpectedAt: nextSlot(now, hours),
+    nextExpectedAt: nextSlot(now, hours, minute),
   };
 }
 

@@ -44,6 +44,9 @@ function ok(at: string): SourceRunSummary {
 
 const teamRank = source<ScrapeScheduleKind.SCHEDULED>('kbo-team-rank');
 const preview = source<ScrapeScheduleKind.SCHEDULED>('kbo-game-preview');
+const playerMovements = source<ScrapeScheduleKind.SCHEDULED>(
+  'kbo-player-movements',
+);
 const boxScore = source<ScrapeScheduleKind.GAME_DAY>('naver-box-score');
 const playByPlay = source<ScrapeScheduleKind.GAME_DAY>('naver-play-by-play');
 
@@ -156,6 +159,49 @@ describe('evaluateScheduledSource', () => {
     );
     expect(result.state).toBe(ScrapeSourceState.STALLED);
     expect(result.lastRunAt).toBeNull();
+  });
+});
+
+describe('evaluateScheduledSource: 선수 이동 현황 (9시~21시 매시 30분)', () => {
+  it('낮에는 직전 30분 회차를 예정으로 보고 다음 회차는 한 시간 뒤다', () => {
+    const result = evaluateScheduledSource(
+      playerMovements,
+      ok('2026-12-03T14:30'),
+      false,
+      kst('2026-12-03T15:10'),
+    );
+    expect(result.state).toBe(ScrapeSourceState.OK);
+    expect(result.expectedAt).toEqual(kst('2026-12-03T14:30'));
+    expect(result.nextExpectedAt).toEqual(kst('2026-12-03T15:30'));
+  });
+
+  it('밤에는 21시 30분 회차가 마지막이고 다음 회차는 다음 날 9시 30분이다', () => {
+    const result = evaluateScheduledSource(
+      playerMovements,
+      ok('2026-12-03T21:30'),
+      true,
+      kst('2026-12-04T03:00'),
+    );
+    expect(result.state).toBe(ScrapeSourceState.OK);
+    expect(result.expectedAt).toEqual(kst('2026-12-03T21:30'));
+    expect(result.nextExpectedAt).toEqual(kst('2026-12-04T09:30'));
+  });
+
+  it('한 회차를 건너뛰고 30분이 지나면 멈춤이다', () => {
+    const before = evaluateScheduledSource(
+      playerMovements,
+      ok('2026-12-03T13:30'),
+      false,
+      kst('2026-12-03T14:59'),
+    );
+    const after = evaluateScheduledSource(
+      playerMovements,
+      ok('2026-12-03T13:30'),
+      false,
+      kst('2026-12-03T15:00'),
+    );
+    expect(before.state).toBe(ScrapeSourceState.OK);
+    expect(after.state).toBe(ScrapeSourceState.STALLED);
   });
 });
 
