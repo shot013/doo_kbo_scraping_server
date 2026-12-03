@@ -15,6 +15,7 @@ import {
   NEXT_SEASON_OPENING_MONTHS,
   OFF_SEASON_HOUR,
   PLAYER_MOVEMENT_HOURS,
+  PLAYER_MOVEMENT_MINUTE,
   isEveningHourlySlot,
   isInGameWindow,
 } from './scrape-schedule';
@@ -34,7 +35,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 const DAILY_ROSTER_CRON = `0 ${DAILY_ROSTER_HOUR} * * *`;
 const DAILY_PREVIEW_CRON = `0 ${DAILY_PREVIEW_HOUR} * * *`;
-const PLAYER_MOVEMENT_CRON = `0 ${PLAYER_MOVEMENT_HOURS.join(',')} * * *`;
+const PLAYER_MOVEMENT_CRON = `${PLAYER_MOVEMENT_MINUTE} ${PLAYER_MOVEMENT_HOURS.join(',')} * * *`;
 const KST_CRON_OPTIONS = { timeZone: 'Asia/Seoul' };
 
 interface MonthTarget {
@@ -49,6 +50,7 @@ export class ScrapeScheduler {
   private readonly logger = new Logger(ScrapeScheduler.name);
   /** 한 회차가 길어져도 다음 회차와 겹치지 않도록 진행 중 여부를 기억한다. */
   private gamesScrapeRunning = false;
+  private playerMovementsScrapeRunning = false;
 
   constructor(
     private readonly scrapeService: ScrapeService,
@@ -160,12 +162,21 @@ export class ScrapeScheduler {
 
   @Cron(PLAYER_MOVEMENT_CRON, KST_CRON_OPTIONS)
   async scrapePlayerMovements(): Promise<void> {
+    if (this.playerMovementsScrapeRunning) {
+      this.logger.warn(
+        'previous player-movements scrape still running, skipping this run',
+      );
+      return;
+    }
+    this.playerMovementsScrapeRunning = true;
     try {
       await this.playerMovementScrapeService.scrape();
     } catch (error) {
       this.logger.error(
         `scheduled player-movements scrape failed: ${error instanceof Error ? error.message : String(error)}`,
       );
+    } finally {
+      this.playerMovementsScrapeRunning = false;
     }
   }
 

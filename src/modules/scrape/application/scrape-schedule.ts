@@ -12,12 +12,17 @@ export const OFF_SEASON_HOUR = 17;
 export const DAILY_PREVIEW_HOUR = 9;
 export const DAILY_ROSTER_HOUR = 18;
 /**
- * KBO 선수 이동 현황(전력 보강 현황, KAN-113)을 받는 KST 시각. 공시는 낮에 올라오므로 낮 두 번 받는다.
- * 같은 정각에 매시 일정 크론(scrapeGames)과 DB 지표 수집도 깨어나지만, 일정 크론은 시즌 중 경기 시간대
- * (낮 경기가 있는 날 16시)에만 KBO에 요청하고 이 수집은 브라우저 없이 fetch 10여 번이라 메모리 부담이 작다.
- * 두 작업은 서로 기다리지 않으므로 그 시각에는 KBO 일정 요청과 이 요청이 번갈아 나갈 수 있다.
+ * KBO 선수 이동 현황(전력 보강 현황, KAN-113)을 받는 KST 시각. 공시가 올라온 뒤 앱에 빨리 보이도록
+ * 공시가 올라오는 낮과 저녁에 매시간 받고, 새 공시가 거의 없는 밤에는 KBO에 요청하지 않는다.
  */
-export const PLAYER_MOVEMENT_HOURS = [10, 16];
+export const PLAYER_MOVEMENT_HOURS = [
+  9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+];
+/**
+ * 선수 이동 수집은 정각이 아니라 이 분에 돈다. 정각에는 일정·순위·시즌 기록(저녁 회차와 비시즌 17시),
+ * 프리뷰(9시), 로스터(18시) 수집이 KBO에 요청하므로, 같은 사이트에 두 수집의 요청이 겹치지 않게 비켜 둔다.
+ */
+export const PLAYER_MOVEMENT_MINUTE = 30;
 /** 비시즌에 다음 시즌 개막 일정을 미리 확인하는 달. 개막은 3월 말이고 늦어도 4월 초다. */
 export const NEXT_SEASON_OPENING_MONTHS = ['03', '04'];
 
