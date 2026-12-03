@@ -14,45 +14,9 @@
 
 ## 전체 구조
 
-```mermaid
-flowchart LR
-  APP["직관 앱<br/>Flutter, Android"]
-  ADMIN["관리자 웹<br/>React, GitHub Pages"]
-  CF["CloudFront<br/>HTTPS"]
+![앱과 관리자 웹, API 서버와 DB, 수집 모듈, GitHub Actions 배포 경로를 그린 전체 구조도](docs/images/architecture.png)
 
-  subgraph EC2["AWS EC2"]
-    subgraph NEST["NestJS 서버"]
-      API["API 56개<br/>앱 19, 관리자 26<br/>수집·운영 11"]
-      COL["수집 모듈<br/>KST cron, 수동 실행"]
-    end
-    DB[("PostgreSQL 16<br/>테이블 20개<br/>마이그레이션 24개")]
-  end
-
-  SRC["외부 데이터 소스<br/>KBO 공식 사이트<br/>네이버 스포츠"]
-
-  MERGE["main 머지"]
-  subgraph GHA["GitHub Actions"]
-    J_APP["앱<br/>테스트 → 서명 빌드<br/>→ fastlane"]
-    J_SRV["서버<br/>테스트 → 배포 스크립트"]
-    J_WEB["관리자 웹<br/>검사 → 빌드"]
-  end
-
-  PLAY["Google Play<br/>테스트 트랙 업로드<br/>출시는 수동"]
-  PAGES["GitHub Pages"]
-
-  APP -- "경기, 순위, 기록 조회<br/>사용 지표 전송" --> CF
-  ADMIN -- "관리자 API" --> CF
-  CF --> API
-  API --> DB
-  COL -- "저장, 실행 기록" --> DB
-  COL -- "타임아웃 15초<br/>요청 간격 0.3~2초" --> SRC
-  MERGE --> J_APP & J_SRV & J_WEB
-  J_APP --> PLAY
-  J_SRV -- "SSH" --> EC2
-  J_WEB --> PAGES
-```
-
-2.0.1 이후 버전의 앱과 관리자 웹은 CloudFront를 거쳐 서버에 요청하고, 서버는 DB에 저장해 둔 데이터로 응답합니다. 외부 사이트에 요청을 보내는 건 수집 모듈뿐이고, 정해진 시간이나 운영자가 직접 실행할 때만 돌아갑니다. 앱 빌드는 테스트 트랙까지만 자동으로 올라가고, 프로덕션 출시는 Play Console에서 직접 합니다. 모듈 의존 관계와 요청별 흐름은 [docs/STRUCTURE.md](docs/STRUCTURE.md)에 있습니다.
+앱(2.0.1 이후 버전)과 관리자 웹은 CloudFront를 거쳐 NestJS 서버에 요청하고, 서버는 DB에 저장해 둔 데이터로 응답합니다. 외부 사이트에 요청을 보내는 것은 수집 모듈뿐이며, 수집은 정해진 시간이나 운영자가 직접 실행할 때만 돕니다. main에 머지하면 GitHub Actions가 저장소마다 배포를 진행합니다. 서버는 EC2에, 관리자 웹은 GitHub Pages에 바로 배포되고, 앱은 Google Play 테스트 트랙에 올라간 뒤 Play Console에서 직접 출시합니다. 모듈 의존 관계와 요청별 흐름은 [docs/STRUCTURE.md](docs/STRUCTURE.md)에 있습니다.
 
 ## 계층 구조
 
