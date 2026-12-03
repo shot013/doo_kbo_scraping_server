@@ -1,80 +1,79 @@
 # doo_kbo_scraping_server
 
-> KBO 직관 앱 **직관**의 API 서버입니다. 앱 조회 API, 관리자 웹 API, KBO 데이터 수집을 NestJS 서버 하나가 맡습니다.
+> **직관** 앱의 API 서버입니다. NestJS 서버 하나에서 앱 API, 관리자 웹 API, KBO 데이터 수집을 모두 처리합니다.
 
-[앱 저장소](https://github.com/shot013/doo_kbo_app) · [관리자 웹 저장소](https://github.com/shot013/doo_kbo_admin) · [Google Play](https://play.google.com/store/apps/details?id=com.kbo.app) · [상세 구조도](docs/STRUCTURE.md)
+[앱 저장소](https://github.com/shot013/doo_kbo_app) | [관리자 웹 저장소](https://github.com/shot013/doo_kbo_admin) | [Google Play](https://play.google.com/store/apps/details?id=com.kbo.app) | [상세 구조도](docs/STRUCTURE.md)
 
 | 항목 | 내용 |
 | --- | --- |
 | 스택 | Node.js 20, NestJS 11, TypeORM 1, PostgreSQL 16, Docker Compose, AWS EC2 |
-| API | 56개 (앱용 19 · 관리자용 26 · 수집·운영용 11) |
+| API | 56개 (앱용 19, 관리자용 26, 수집·운영용 11) |
 | DB | 테이블 20개, 마이그레이션 24개 (스키마는 마이그레이션으로만 변경) |
 | 테스트 | Jest 테스트 409개 (테스트 파일 48개) |
-| 배포 | `main` 머지 → CI → EC2 자동 배포 (DB 백업 → 마이그레이션 → 헬스체크) |
+| 배포 | `main` 머지 시 CI를 거쳐 EC2에 자동 배포 (DB 백업, 마이그레이션, 헬스체크 포함) |
 
 ## 전체 구조
 
 ```mermaid
 flowchart LR
-  subgraph Clients["사용자"]
-    APP["직관 앱<br/>Flutter · Android"]
-    ADMIN["관리자 웹<br/>React · GitHub Pages"]
-  end
-
+  APP["직관 앱<br/>Flutter, Android"]
+  ADMIN["관리자 웹<br/>React, GitHub Pages"]
   CF["CloudFront<br/>HTTPS"]
 
-  subgraph EC2["AWS EC2 · Docker Compose"]
+  subgraph EC2["AWS EC2"]
     subgraph NEST["NestJS 서버"]
-      API["조회 · 관리자 API"]
-      SCHED["수집 스케줄러<br/>KST cron"]
+      API["API 56개<br/>앱 19, 관리자 26<br/>수집·운영 11"]
+      COL["수집 모듈<br/>KST cron, 수동 실행"]
     end
-    DB[("PostgreSQL 16")]
+    DB[("PostgreSQL 16<br/>테이블 20개<br/>마이그레이션 24개")]
   end
 
-  SRC["외부 데이터 소스<br/>KBO 공식 사이트 · 네이버 스포츠"]
+  SRC["외부 데이터 소스<br/>KBO 공식 사이트<br/>네이버 스포츠"]
 
-  subgraph GHA["GitHub Actions · main 머지 시"]
-    CI_APP["앱: 테스트 → 서명 빌드 → fastlane"]
-    CI_SRV["서버: 테스트 → 배포 스크립트"]
-    CI_WEB["관리자 웹: 검사 → 빌드"]
+  MERGE["main 머지"]
+  subgraph GHA["GitHub Actions"]
+    J_APP["앱<br/>테스트 → 서명 빌드<br/>→ fastlane"]
+    J_SRV["서버<br/>테스트 → 배포 스크립트"]
+    J_WEB["관리자 웹<br/>검사 → 빌드"]
   end
 
-  PLAY["Google Play<br/>비공개 테스트 트랙"]
+  PLAY["Google Play<br/>테스트 트랙 업로드<br/>출시는 수동"]
   PAGES["GitHub Pages"]
 
-  APP -- "경기·순위·기록 조회<br/>사용 지표 전송" --> CF
-  ADMIN -- "관리자 API<br/>로그인 토큰" --> CF
+  APP -- "경기, 순위, 기록 조회<br/>사용 지표 전송" --> CF
+  ADMIN -- "관리자 API" --> CF
   CF --> API
   API --> DB
-  SCHED -- "15초 타임아웃<br/>요청 간격 0.3~2초" --> SRC
-  SCHED -- "저장 · 실행 기록" --> DB
-  CI_APP --> PLAY
-  CI_SRV -- "SSH" --> EC2
-  CI_WEB --> PAGES
+  COL -- "저장, 실행 기록" --> DB
+  COL -- "타임아웃 15초<br/>요청 간격 0.3~2초" --> SRC
+  MERGE --> J_APP & J_SRV & J_WEB
+  J_APP --> PLAY
+  J_SRV -- "SSH" --> EC2
+  J_WEB --> PAGES
 ```
 
-앱 요청은 외부 사이트로 나가지 않고 DB에 저장된 데이터만 읽습니다. 외부 소스는 스케줄러만 호출합니다. 프로덕션 출시는 테스트 트랙에 올라간 빌드를 Play Console에서 직접 승격합니다. 모듈 의존 관계와 요청별 흐름은 [docs/STRUCTURE.md](docs/STRUCTURE.md)에 있습니다.
+2.0.1 이후 버전의 앱과 관리자 웹은 CloudFront를 거쳐 서버에 요청하고, 서버는 DB에 저장해 둔 데이터로 응답합니다. 외부 사이트에 요청을 보내는 건 수집 모듈뿐이고, 정해진 시간이나 운영자가 직접 실행할 때만 돌아갑니다. 앱 빌드는 테스트 트랙까지만 자동으로 올라가고, 프로덕션 출시는 Play Console에서 직접 합니다. 모듈 의존 관계와 요청별 흐름은 [docs/STRUCTURE.md](docs/STRUCTURE.md)에 있습니다.
 
 ## 계층 구조
 
-기능은 `src/modules/{이름}/` 단위 모듈이고, 모듈마다 세 계층으로 나눕니다.
+기능은 `src/modules/{이름}/` 아래 모듈로 나누고, 모듈마다 계층을 셋으로 나눴습니다.
 
 ```mermaid
 flowchart LR
   C["Controller<br/>application/"] --> S["Service<br/>application/<br/>null → 404 변환"]
-  S --> R["Repository 인터페이스 + DI 토큰<br/>domain/"]
-  I["Repository 구현<br/>infrastructure/<br/>toDomain · toOrm"] -.->|"구현"| R
+  S --> R["Repository 인터페이스,<br/>DI 토큰<br/>domain/"]
+  I["Repository 구현<br/>infrastructure/<br/>toDomain, toOrm"] -.->|"구현"| R
   I --> O["TypeORM 엔티티<br/>infrastructure/orm/"]
   O --> DB[("PostgreSQL")]
 ```
 
-- `domain`은 NestJS와 TypeORM을 import하지 않는 순수 TypeScript입니다. 서비스는 DI 토큰으로 인터페이스에만 의존합니다.
-- 다른 모듈의 데이터는 그 모듈이 export한 service로만 읽습니다. 여러 모듈을 묶기만 하는 `teams`, `records`, `game-results`, `game-summaries`는 `application`만 둡니다.
-- 데이터 모듈 12개, 조합 모듈 4개, 관리자·지표 모듈 5개, 수집 모듈 1개입니다. 목록은 [docs/STRUCTURE.md](docs/STRUCTURE.md#2-모듈-구성).
+- `domain`은 NestJS나 TypeORM을 import하지 않는 순수 TypeScript로 작성했습니다. service는 DI 토큰을 통해 repository 인터페이스에만 의존합니다.
+- 다른 모듈의 데이터가 필요하면 그 모듈이 export한 service를 통해서만 가져옵니다. 여러 모듈을 묶기만 하는 `teams`, `records`, `game-results`, `game-summaries` 모듈에는 `application` 계층만 있습니다.
+- 모듈은 데이터 모듈 12개, 조합 모듈 4개, 관리자와 지표 모듈 5개, 수집 모듈 1개로 모두 22개입니다. 전체 목록은 [docs/STRUCTURE.md](docs/STRUCTURE.md#2-모듈-구성)에 있습니다.
 
 ## API
 
-전역 prefix 없이 56개입니다. 앱이 쓰는 조회 API와 `POST /app-events`는 인증 없이 열려 있고, `/admin/*`와 `POST /scrape/*`는 관리자 로그인 토큰이나 서버 내부 운영 키가 있어야 합니다.
+API는 전역 prefix 없이 56개입니다. 앱이 쓰는 조회 API와 `POST /app-events`는 인증 없이 열려 있고, `/admin/*`와 `POST /scrape/*`는 관리자 로그인 토큰이나 서버 내부 운영 키가 있어야 합니다.
 
 | 구분 | 개수 | 대표 엔드포인트 |
 | --- | --- | --- |
@@ -82,57 +81,59 @@ flowchart LR
 | 관리자용 | 26 | `POST /admin/auth/login`, `GET /admin/overview`, `GET /admin/server/endpoints`, `GET /admin/scrape/status`, `GET /admin/db/queries`, `GET /admin/app/screens`, `POST /admin/app-notices` |
 | 수집·운영용 | 11 | `POST /scrape/games`, `POST /scrape/play-by-play`, `POST /scrape/game-stats/backfill`, `GET /scrape-source-health` |
 
-목록 API는 `{ data, total, page, limit, totalPages }` 형식으로 응답합니다. 파라미터와 응답 필드는 아래 [전체 API 목록](#api-목록)에 있습니다.
+목록 API는 `{ data, total, page, limit, totalPages }` 형태로 응답합니다. 파라미터와 응답 필드는 아래 [전체 API 목록](#api-목록)에 있습니다.
 
 ## DB와 마이그레이션
 
-- PostgreSQL 16을 Docker Compose로 띄웁니다. 운영과 로컬 모두 `postgres:16-alpine` 이미지입니다.
-- `synchronize`는 끄고, 스키마는 `src/database/migrations/`의 마이그레이션(24개)으로만 바꿉니다. 마이그레이션마다 `down()`을 둡니다.
-- 배포 때는 별도 `migrate` 컨테이너가 앱 재기동 전에 마이그레이션을 실행합니다. 실행 전에 `pg_dump`로 DB를 백업합니다.
+- PostgreSQL 16을 Docker Compose로 띄우고, 운영과 로컬 모두 `postgres:16-alpine` 이미지를 씁니다.
+- `synchronize`는 꺼 두고, 스키마는 `src/database/migrations/`의 마이그레이션 24개로만 바꿨습니다. 마이그레이션마다 되돌릴 수 있게 `down()`도 작성했습니다.
+- 배포할 때는 `pg_dump`로 DB를 먼저 백업하고, 앱을 재기동하기 전에 별도 `migrate` 컨테이너에서 마이그레이션을 실행합니다.
 
 ## 수집과 실패 기록
 
-| 수집 대상 | 주기 (KST) |
+수집은 정해진 시간과 운영자가 직접 실행할 때 돌고, 실행할 때마다 결과를 한 줄씩 기록합니다.
+
+| 수집 대상 | 주기 (한국 시간) |
 | --- | --- |
-| 경기 일정·결과 | 시즌 중 17시~다음날 1시 매시와 경기 시간대 매시 / 비시즌 17시 한 번 |
-| 순위, 시즌 기록 | 시즌 중 17시~다음날 1시 매시 / 비시즌 17시 한 번 |
-| 박스스코어(진행 중 경기), 문자중계(끝난 경기) | 17시~다음날 1시 매시 |
+| 경기 일정, 결과 | 시즌 중에는 17시부터 다음 날 1시까지 매시와 경기 시간대 매시, 비시즌에는 17시에 한 번 |
+| 순위, 시즌 기록 | 시즌 중에는 17시부터 다음 날 1시까지 매시, 비시즌에는 17시에 한 번 |
+| 박스스코어(진행 중 경기), 문자중계(끝난 경기) | 17시부터 다음 날 1시까지 매시 |
 | 경기 프리뷰 | 매일 9시 |
 | 로스터 | 매일 18시 |
 | 선수 이동 현황 | 매일 10시, 16시 |
 
-- 요청마다 15초 타임아웃을 두고, 같은 사이트에 보내는 요청 사이에 0.3~2초 간격을 둡니다. 한 회차가 길어져도 다음 회차와 겹치지 않게 막습니다.
-- 수집 한 번마다 `scrape_source_health` 테이블에 소스 이름, 성공·실패, HTTP 상태, 소요 시간, 저장 건수, 오류 메시지를 한 줄씩 남깁니다.
-- `GET /admin/scrape/status`가 예정 회차와 실행 기록을 비교해 소스별로 정상, 멈춤(예정 시각 30분 뒤까지 기록 없음), 연속 실패를 판정합니다. 관리자 웹의 개요와 스크래핑 화면이 이 값을 보여 줍니다.
+- 요청마다 15초 타임아웃을 걸고, 같은 사이트에 보내는 요청 사이에는 0.3~2초 간격을 둡니다. 한 회차가 오래 걸려도 다음 회차와 겹치지 않게 막아 두었습니다.
+- 수집할 때마다 `scrape_source_health` 테이블에 소스 이름, 성공 여부, HTTP 상태, 걸린 시간, 저장 건수, 오류 메시지를 남깁니다.
+- `GET /admin/scrape/status`는 예정된 회차와 실제 실행 기록을 비교해서 소스별로 정상, 멈춤, 연속 실패를 판단합니다. 예정 시각에서 30분이 지나도록 기록이 없으면 멈춤으로 보고, 관리자 웹의 개요와 스크래핑 화면에 이 상태가 나옵니다.
 
 ## 테스트와 CI
 
-- Jest 테스트 409개. 파서는 실제 응답을 저장한 픽스처 24개로 검증합니다.
-- `npm run format:check` → `npm run lint:check`(ESLint `recommendedTypeChecked`, 경고 0개) → `npm run test`
-- GitHub Actions CI는 `develop` → `main` 릴리스 PR과 `main` push에서 돕니다. `develop`으로 가는 기능 PR은 로컬 검증과 저장소의 AI 리뷰어([nest-reviewer](.claude/agents/nest-reviewer.md)) 검토를 거쳐 머지합니다.
+- Jest 테스트는 409개입니다. 파서는 실제 응답을 저장해 둔 픽스처 24개로 검증합니다.
+- 검사는 `npm run format:check`, `npm run lint:check`(ESLint `recommendedTypeChecked`, 경고 0개), `npm run test` 순서로 돌립니다.
+- GitHub Actions CI는 `develop`에서 `main`으로 가는 릴리스 PR과 `main` push에서만 돕니다. `develop`으로 가는 기능 PR은 로컬 검증과 저장소의 AI 리뷰어([nest-reviewer](.claude/agents/nest-reviewer.md)) 검토를 거쳐 머지합니다.
 
 ## 배포 흐름
 
 ```mermaid
 flowchart LR
-  M["main 머지"] --> CI["CI<br/>포맷 · 린트 · 테스트"]
-  CI --> SSH["GitHub Actions가 EC2에 SSH 접속<br/>scripts/deploy.sh 실행"]
-  SSH --> B["DB 백업<br/>pg_dump"] --> IMG["이미지 빌드<br/>app · migrate"] --> MIG["마이그레이션"] --> UP["app 재기동"] --> H["헬스체크"]
+  M["main 머지"] --> CI["CI<br/>포맷, 린트, 테스트"]
+  CI --> SSH["GitHub Actions가<br/>EC2에 SSH 접속<br/>scripts/deploy.sh 실행"]
+  SSH --> B["DB 백업<br/>pg_dump"] --> IMG["이미지 빌드<br/>app, migrate"] --> MIG["마이그레이션"] --> UP["app 재기동"] --> H["헬스체크"]
 ```
 
-- 배포는 하나씩만 돌고 진행 중인 배포는 취소하지 않습니다. 서버에서 백필이 돌고 있으면 배포를 멈춥니다.
-- 헬스체크가 200을 받지 못하면 배포 실패로 끝납니다. 되돌리기와 상태 확인 절차는 [docs/DEPLOY_RUNBOOK.md](docs/DEPLOY_RUNBOOK.md)에 있습니다.
+- 배포는 한 번에 하나씩만 돌고, 진행 중인 배포를 중간에 취소하지 않습니다. 서버에서 백필이 돌고 있으면 배포를 멈춥니다.
+- 헬스체크에서 200을 받지 못하면 배포 실패로 끝납니다. 되돌리는 방법과 상태 확인 절차는 [docs/DEPLOY_RUNBOOK.md](docs/DEPLOY_RUNBOOK.md)에 정리해 두었습니다.
 
 ## Claude Code로 개발하는 방식
 
-규칙, 훅, 스킬, 리뷰 서브에이전트를 두고 Claude Code로 개발합니다. 세 저장소가 공유하는 규칙은 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit)에 있고, 이 저장소는 그 복사본(`.claude/rules/kit-rules.md`) 위에 서버 규칙만 얹습니다. 자세한 내용은 [docs/CLAUDE_CODE.md](docs/CLAUDE_CODE.md).
+Claude Code로 개발하면서 규칙, 훅, 스킬, 리뷰용 서브에이전트를 만들어 두었습니다. 세 저장소가 같이 쓰는 규칙은 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit)에서 관리하고, 이 저장소는 그 복사본(`.claude/rules/kit-rules.md`)에 서버 규칙만 더해 씁니다. 자세한 내용은 [docs/CLAUDE_CODE.md](docs/CLAUDE_CODE.md)에 있습니다.
 
-| 층 | 위치 | 이 저장소에서 하는 일 |
+| 구분 | 위치 | 이 저장소에서 하는 일 |
 | --- | --- | --- |
 | 규칙 | `CLAUDE.md`, `.claude/rules/*` | 계층 import 방향, DI와 repository 배치, 예외 변환 위치, 수집 요청 규칙 |
-| 훅 | `.claude/hooks/*` | 생성 파일·병합된 마이그레이션 수정 차단, 자동 포맷, 브랜치명·커밋 메시지 검사 |
+| 훅 | `.claude/hooks/*` | 생성 파일과 이미 병합된 마이그레이션의 수정 차단, 자동 포맷, 브랜치 이름과 커밋 메시지 검사 |
 | 스킬 | `.claude/skills/*` | `/add-feature`(모듈 추가), `/api-docs-sync`(API 문서 갱신), `/verify`(CI와 같은 검사) |
-| 서브에이전트 | `.claude/agents/nest-reviewer.md` | PR 전에 린터가 못 잡는 구조 규칙을 차단·권고로 판정 |
+| 리뷰 서브에이전트 | `.claude/agents/nest-reviewer.md` | PR을 열기 전에 린터로 잡지 못하는 구조 규칙 위반을 차단 또는 권고로 판정 |
 
 ## 로컬 실행
 
@@ -198,7 +199,7 @@ npm run test           # 전체 테스트
 
 ## 전체 API 목록
 
-엔드포인트별 파라미터, 응답 필드, 호출 경로입니다. 펼쳐서 봅니다.
+엔드포인트별 파라미터, 응답 필드, 호출 흐름은 아래를 펼치면 볼 수 있습니다.
 
 <details>
 <summary>API 목록과 호출 플로우 펼치기</summary>
