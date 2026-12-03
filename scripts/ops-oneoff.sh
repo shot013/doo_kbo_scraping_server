@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 읽기 전용: KAN-131 배포 뒤 타석 재분류 결과 확인 (SELECT와 공개 GET만).
+# 읽기 전용: 2026-12-03 00:07 KST 앱 홈 HTTP 504 조사 (SELECT, 로그, 상태 조회만).
 main() {
 cd ~/doo_kbo_scraping_server || exit 1
 q() {
@@ -7,35 +7,36 @@ q() {
     sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P pager=off -X -q'
 }
 q <<'SQL'
-\echo === migration row
-SELECT name FROM migrations WHERE name LIKE 'Reclassify%';
-\echo === remaining misclassified (expect 0, 0)
-SELECT COUNT(*) FILTER (WHERE result_text LIKE '%번트안타%' AND result<>'HIT') bunt_left,
-       COUNT(*) FILTER (WHERE (result_text LIKE '%낫 아웃%' OR result_text LIKE '%낫아웃%') AND result<>'STRIKEOUT') k3_left,
-       COUNT(*) FILTER (WHERE result='OTHER_OUT' AND NOT is_at_bat) unclassified
-FROM plate_appearances;
-\echo === per-game pitcher cross check vs box (2026 regular)
-WITH pa AS (
-  SELECT pa.game_id, pa.pitcher_id, COUNT(*) FILTER (WHERE is_at_bat) ab, COUNT(*) FILTER (WHERE result='HIT') h, COUNT(*) FILTER (WHERE result='STRIKEOUT') so
-  FROM plate_appearances pa JOIN games g ON g.id=pa.game_id WHERE g.series='REGULAR' AND pa.season_year=2026 GROUP BY 1,2),
-box AS (SELECT game_id, player_id, SUM(at_bats_against) ab, SUM(hits_allowed) h, SUM(strikeouts_pitched) so FROM game_stats WHERE stat_type='PITCHING' AND game_id IN (SELECT game_id FROM pa) GROUP BY 1,2)
-SELECT COUNT(*) pairs, COUNT(*) FILTER (WHERE pa.so IS DISTINCT FROM box.so) so_diff, COUNT(*) FILTER (WHERE pa.h IS DISTINCT FROM box.h) h_diff, COUNT(*) FILTER (WHERE pa.ab IS DISTINCT FROM box.ab) ab_diff,
-  SUM(box.so) box_so, SUM(pa.so) pa_so, SUM(box.h) box_h, SUM(pa.h) pa_h
-FROM pa FULL JOIN box ON box.game_id=pa.game_id AND box.player_id=pa.pitcher_id;
-\echo === batter cross check
-WITH pa AS (SELECT pa.game_id, pa.batter_id, COUNT(*) FILTER (WHERE is_at_bat) ab, COUNT(*) FILTER (WHERE result='HIT') h
-  FROM plate_appearances pa JOIN games g ON g.id=pa.game_id WHERE g.series='REGULAR' AND pa.season_year=2026 GROUP BY 1,2),
-box AS (SELECT game_id, player_id, SUM(at_bats) ab, SUM(hits) h FROM game_stats WHERE stat_type='BATTING' AND game_id IN (SELECT game_id FROM pa) GROUP BY 1,2)
-SELECT COUNT(*) pairs, COUNT(*) FILTER (WHERE pa.ab<>box.ab) ab_diff, COUNT(*) FILTER (WHERE pa.h<>box.h) h_diff, SUM(box.h) box_h, SUM(pa.h) pa_h
-FROM pa JOIN box ON box.game_id=pa.game_id AND box.player_id=pa.batter_id;
-\echo === sample pitchers: official K vs PA K
-SELECT s.player_name, s.strikeouts_pitched official, COUNT(*) FILTER (WHERE pa.result='STRIKEOUT') pa_k
-FROM season_pitching_stats s JOIN players p ON p.team_code=s.team_code AND p.name=s.player_name AND p.position='PITCHER'
-JOIN plate_appearances pa ON pa.pitcher_id=p.id AND pa.season_year=2026 JOIN games g ON g.id=pa.game_id AND g.series='REGULAR'
-WHERE s.season_year=2026 AND s.player_name IN ('라일리','로드리게스','벤자민','안우진','고영표','곽빈') GROUP BY 1,2 ORDER BY 2 DESC;
+SET TIME ZONE 'Asia/Seoul';
+\echo === error events since 2026-12-02 00:00 KST
+SELECT occurred_at, created_at, name, route, params, app_version, os_version, left(session_id::text,8) sess
+FROM app_events WHERE event_type='error' AND occurred_at >= '2026-12-02 00:00+09' ORDER BY occurred_at;
+\echo === same session events around the 504
+SELECT occurred_at, event_type, name, route, params
+FROM app_events WHERE session_id IN (
+  SELECT session_id FROM app_events WHERE event_type='error' AND params::text LIKE '%504%' AND occurred_at >= '2026-12-02 23:00+09')
+ORDER BY occurred_at LIMIT 80;
+\echo === request_metrics 2026-12-02 22:00 ~ 2026-12-03 02:00 KST (hourly)
+SELECT bucket_start, method, route, status_code, via, request_count, round(total_duration_ms::numeric/request_count) avg_ms, max_duration_ms
+FROM request_metrics WHERE bucket_minutes=60 AND bucket_start >= '2026-12-02 22:00+09' AND bucket_start < '2026-12-03 02:00+09'
+ORDER BY bucket_start, route, status_code;
+\echo === 5xx or max>=5000ms in last 3 days
+SELECT bucket_start, method, route, status_code, via, request_count, max_duration_ms
+FROM request_metrics WHERE bucket_minutes=60 AND bucket_start >= now()-interval '3 days' AND (status_code>=500 OR max_duration_ms>=5000)
+ORDER BY bucket_start;
+\echo === server_error_logs since 2026-12-02 22:00 KST
+SELECT * FROM server_error_logs WHERE created_at >= '2026-12-02 22:00+09' ORDER BY created_at LIMIT 30;
 SQL
-echo "=== API /players/55903 vsBatterStats head"
-curl -s 'http://localhost:3651/players/55903' | head -c 700; echo
-curl -s -o /dev/null -w 'health %{http_code}\n' 'http://localhost:3651/games?limit=1'
+echo "=== containers"
+for c in $(docker compose -f docker-compose.prod.yml ps -q); do docker inspect -f '{{.Name}} started={{.State.StartedAt}} restarts={{.RestartCount}} oom={{.State.OOMKilled}}' "$c"; done
+echo "=== uptime / mem"
+uptime; free -m; ps -o pid,rss,etime,comm -C dockerd,node,postgres,chrome,chromium 2>/dev/null | head -20
+echo "=== kernel OOM / net 2026-12-02 14:00-16:30 UTC"
+sudo journalctl -k --since '2026-12-02 14:00' --until '2026-12-02 16:30' --no-pager 2>/dev/null | grep -iE 'oom|killed|out of memory|nf_conntrack|eth0' | head -20
+echo "=== docker daemon log 14:50-15:30 UTC"
+sudo journalctl -u docker --since '2026-12-02 14:50' --until '2026-12-02 15:30' --no-pager 2>/dev/null | tail -30
+echo "=== app log 14:55-15:20 UTC"
+docker compose -f docker-compose.prod.yml logs --since '2026-12-02T14:55:00Z' --until '2026-12-02T15:20:00Z' --no-color --timestamps app | tail -80
+curl -s -o /dev/null -w 'health %{http_code} %{time_total}s\n' 'http://localhost:3651/games?limit=1'
 }
 main </dev/null
