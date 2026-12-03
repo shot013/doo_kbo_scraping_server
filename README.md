@@ -1,178 +1,141 @@
 # doo_kbo_scraping_server
 
-> KBO 공식 사이트와 네이버 스포츠에서 경기·순위·선수 기록을 주기적으로 스크래핑해 KBO 앱 [직관](https://github.com/shot013/doo_kbo_app)에 JSON API로 제공하는 Nest.js 서버
+> **직관** 앱의 API 서버입니다. NestJS 서버 하나에서 앱 API, 관리자 웹 API, KBO 데이터 수집을 모두 처리합니다.
 
-## 화면
+[앱 저장소](https://github.com/shot013/doo_kbo_app) | [관리자 웹 저장소](https://github.com/shot013/doo_kbo_admin) | [Google Play](https://play.google.com/store/apps/details?id=com.kbo.app) | [상세 구조도](docs/STRUCTURE.md)
 
-이 서버의 API로 그리는 Flutter 앱 [직관(doo_kbo_app)](https://github.com/shot013/doo_kbo_app)의 실제 화면입니다 (2026-11-05, 2026 시즌 종료 시점 데이터). 각 화면 아래에 그 화면이 호출하는 API를 적었습니다.
-
-<table>
-  <tr>
-    <td align="center" width="25%"><img src="docs/images/app-home.png" width="200" alt="HOME 화면" /></td>
-    <td align="center" width="25%"><img src="docs/images/app-standings.png" width="200" alt="순위 화면" /></td>
-    <td align="center" width="25%"><img src="docs/images/app-teams.png" width="200" alt="팀 화면" /></td>
-    <td align="center" width="25%"><img src="docs/images/app-player-detail.png" width="200" alt="선수 상세 화면" /></td>
-  </tr>
-  <tr>
-    <td align="center"><b>HOME</b><br />오늘의 경기 · 최근 경기 결과<br /><code>GET /games</code><br /><code>GET /game-results/recent</code></td>
-    <td align="center"><b>순위</b><br />정규시즌 순위표<br /><code>GET /standings</code></td>
-    <td align="center"><b>팀</b><br />순위 + 팀 타율·평균자책·득점·실점<br /><code>GET /teams</code></td>
-    <td align="center"><b>선수 상세</b><br />구단별 피안타율 · 상대 타자별 삼진율<br /><code>GET /players/:id</code></td>
-  </tr>
-</table>
-
-## 사용 기술
-
-| 영역 | 기술 |
+| 항목 | 내용 |
 | --- | --- |
-| 런타임 · 프레임워크 | Node.js 20, TypeScript 5, Nest.js 11 (Express) |
-| DB · ORM | PostgreSQL 16, TypeORM 1 (스키마는 마이그레이션으로만 변경) |
-| 스크래핑 | KBO 공식 사이트의 내부 API·페이지는 `fetch`로 직접 호출하고 Cheerio로 HTML 파싱. 네이버 스포츠 API는 브라우저가 아닌 클라이언트에 응답하지 않아 헤드리스 Chromium(`puppeteer-core`) 안에서 호출. 요청마다 15초 타임아웃, 요청 사이 딜레이 |
-| 스케줄링 | `@nestjs/schedule` — KST 기준 cron, 경기 시간대에는 매시 정각에 경기 상태 갱신 |
-| 캐시 | `@nestjs/cache-manager` 인메모리 캐시 (순위·팀·기록·경기 요약 조회, `CACHE_TTL_MS` 기본 5분) |
-| 모니터링 | Sentry (`@sentry/nestjs`), 스크랩 소스별 성공/실패·소요시간을 `scrape-source-health` 테이블에 기록 |
-| 코드 품질 | ESLint 9 (`typescript-eslint` `recommendedTypeChecked`, 경고 0개), Prettier, Jest 30 |
-| CI | GitHub Actions — `main`으로의 릴리스 PR과 `main` push에서 `format:check` → `lint:check` → `test` (`develop`으로의 기능 PR에서는 돌지 않음) |
-| 배포 | Docker 멀티 스테이지 빌드 + docker compose (앱 · Postgres · 마이그레이션 러너), AWS EC2 |
-| AI 개발 환경 | Claude Code + 공용 하네스 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit) |
+| 스택 | Node.js 20, NestJS 11, TypeORM 1, PostgreSQL 16, Docker Compose, AWS EC2 |
+| API | 56개 (앱용 19, 관리자용 26, 수집·운영용 11) |
+| DB | 테이블 20개, 마이그레이션 24개 (스키마는 마이그레이션으로만 변경) |
+| 테스트 | Jest 테스트 409개 (테스트 파일 48개) |
+| 배포 | `main` 머지 시 CI를 거쳐 EC2에 자동 배포 (DB 백업, 마이그레이션, 헬스체크 포함) |
 
-## 아키텍처
-
-스케줄러가 외부 소스를 스크래핑해 Postgres에 저장하고, 앱은 저장된 데이터만 조회합니다. 앱 요청이 외부 사이트로 바로 나가지 않습니다.
+## 전체 구조
 
 ```mermaid
 flowchart LR
-  subgraph SRC["외부 데이터 소스"]
-    KBO["KBO 공식 사이트<br/>일정·결과 · 순위 · 로스터<br/>시즌 기록 · 경기 프리뷰"]
-    NAVER["네이버 스포츠 API<br/>박스스코어 · 문자중계<br/>실시간 스코어 · 선발투수"]
-  end
+  APP["직관 앱<br/>Flutter, Android"]
+  ADMIN["관리자 웹<br/>React, GitHub Pages"]
+  CF["CloudFront<br/>HTTPS"]
 
-  subgraph EC2["AWS EC2 — docker compose"]
-    subgraph NEST["Nest.js 서버 :3651"]
-      SCHED["ScrapeScheduler<br/>KST cron · 경기 시간대 매시 폴링"]
-      SCRAPE["scrape 모듈<br/>ScrapeService → Scraper<br/>15초 타임아웃 · 요청 간 딜레이"]
-      CTRL["Controller<br/>순위·팀·기록 응답은 인메모리 캐시"]
-      DOMAIN["도메인 모듈<br/>game · game-stats · standings · players<br/>plate-appearances · season-stats · game-preview<br/>game-events · game-line-scores"]
-      COMBO["조합 모듈<br/>teams · records · game-results<br/>game-summaries"]
-      HEALTH["scrape-source-health<br/>소스별 성공/실패 · 소요시간"]
+  subgraph EC2["AWS EC2"]
+    subgraph NEST["NestJS 서버"]
+      API["API 56개<br/>앱 19, 관리자 26<br/>수집·운영 11"]
+      COL["수집 모듈<br/>KST cron, 수동 실행"]
     end
-    PG[("PostgreSQL 16")]
+    DB[("PostgreSQL 16<br/>테이블 20개<br/>마이그레이션 24개")]
   end
 
-  APP["직관 앱 (Flutter)"]
-  OPS["운영자<br/>POST /scrape/* 수동 실행 · 백필"]
-  SENTRY["Sentry"]
+  SRC["외부 데이터 소스<br/>KBO 공식 사이트<br/>네이버 스포츠"]
 
-  SCHED --> SCRAPE
-  OPS --> SCRAPE
-  SCRAPE -- "HTTP · Cheerio" --> KBO
-  SCRAPE -- "헤드리스 Chromium · JSON" --> NAVER
-  SCRAPE -- "upsertMany" --> DOMAIN
-  SCRAPE -- "log()" --> HEALTH
-  APP -- "GET /games · /standings · /teams · /players …" --> CTRL
-  CTRL --> DOMAIN
-  CTRL --> COMBO
-  COMBO -- "exports된 Service" --> DOMAIN
-  DOMAIN --> PG
-  HEALTH --> PG
-  NEST -.->|"예외"| SENTRY
+  MERGE["main 머지"]
+  subgraph GHA["GitHub Actions"]
+    J_APP["앱<br/>테스트 → 서명 빌드<br/>→ fastlane"]
+    J_SRV["서버<br/>테스트 → 배포 스크립트"]
+    J_WEB["관리자 웹<br/>검사 → 빌드"]
+  end
+
+  PLAY["Google Play<br/>테스트 트랙 업로드<br/>출시는 수동"]
+  PAGES["GitHub Pages"]
+
+  APP -- "경기, 순위, 기록 조회<br/>사용 지표 전송" --> CF
+  ADMIN -- "관리자 API" --> CF
+  CF --> API
+  API --> DB
+  COL -- "저장, 실행 기록" --> DB
+  COL -- "타임아웃 15초<br/>요청 간격 0.3~2초" --> SRC
+  MERGE --> J_APP & J_SRV & J_WEB
+  J_APP --> PLAY
+  J_SRV -- "SSH" --> EC2
+  J_WEB --> PAGES
 ```
 
-각 모듈은 `domain` / `infrastructure` / `application` 세 계층으로 나뉩니다. `domain`은 Nest와 TypeORM을 모르는 순수 TypeScript이고, `infrastructure`가 `domain`의 repository 인터페이스를 구현합니다. 다른 모듈의 service만 조합하는 `teams`·`records`·`game-results`·`game-summaries`는 `application`만 둡니다.
+2.0.1 이후 버전의 앱과 관리자 웹은 CloudFront를 거쳐 서버에 요청하고, 서버는 DB에 저장해 둔 데이터로 응답합니다. 외부 사이트에 요청을 보내는 건 수집 모듈뿐이고, 정해진 시간이나 운영자가 직접 실행할 때만 돌아갑니다. 앱 빌드는 테스트 트랙까지만 자동으로 올라가고, 프로덕션 출시는 Play Console에서 직접 합니다. 모듈 의존 관계와 요청별 흐름은 [docs/STRUCTURE.md](docs/STRUCTURE.md)에 있습니다.
+
+## 계층 구조
+
+기능은 `src/modules/{이름}/` 아래 모듈로 나누고, 모듈마다 계층을 셋으로 나눴습니다.
 
 ```mermaid
 flowchart LR
-  C["Controller<br/>application/"] --> S["Service<br/>application/<br/>null → NotFoundException"]
-  S --> R["Repository 인터페이스 + Symbol 토큰<br/>domain/repositories/"]
-  I["RepositoryImpl<br/>infrastructure/repositories/<br/>toDomain · toOrm"] -.->|"구현"| R
-  I --> O["ORM 엔티티<br/>infrastructure/orm/"]
+  C["Controller<br/>application/"] --> S["Service<br/>application/<br/>null → 404 변환"]
+  S --> R["Repository 인터페이스,<br/>DI 토큰<br/>domain/"]
+  I["Repository 구현<br/>infrastructure/<br/>toDomain, toOrm"] -.->|"구현"| R
+  I --> O["TypeORM 엔티티<br/>infrastructure/orm/"]
   O --> DB[("PostgreSQL")]
 ```
 
-```
-src/
-  main.ts / instrument.ts   # 부트스트랩, 앱 로드 전 Sentry 초기화
-  app.module.ts             # 모듈 등록만
-  common/                   # database 설정, pagination, kbo(팀 코드 표)
-  database/                 # TypeORM CLI용 DataSource, migrations/
-  modules/
-    game/  game-stats/  standings/  players/  plate-appearances/
-    season-stats/  game-preview/  scrape-source-health/
-    game-events/  game-line-scores/
-                            # domain / infrastructure / application 3계층
-    admin-auth/  admin-metrics/  server-metrics/  db-metrics/  app-metrics/
-                            # 관리자 로그인 · /admin 조회 API · 요청 지표 · DB 쿼리 지표 · 앱 지표 수집
-    teams/  records/  game-results/  game-summaries/
-                            # application만 (다른 모듈 service 조합)
-    scrape/                 # 스크래퍼 + 스케줄러, 결과를 각 모듈 service로 저장
-    example/                # 새 모듈을 만들 때 복사하는 템플릿 (인메모리)
+- `domain`은 NestJS나 TypeORM을 import하지 않는 순수 TypeScript로 작성했습니다. service는 DI 토큰을 통해 repository 인터페이스에만 의존합니다.
+- 다른 모듈의 데이터가 필요하면 그 모듈이 export한 service를 통해서만 가져옵니다. 여러 모듈을 묶기만 하는 `teams`, `records`, `game-results`, `game-summaries` 모듈에는 `application` 계층만 있습니다.
+- 모듈은 데이터 모듈 12개, 조합 모듈 4개, 관리자와 지표 모듈 5개, 수집 모듈 1개로 모두 22개입니다. 전체 목록은 [docs/STRUCTURE.md](docs/STRUCTURE.md#2-모듈-구성)에 있습니다.
+
+## API
+
+API는 전역 prefix 없이 56개입니다. 앱이 쓰는 조회 API와 `POST /app-events`는 인증 없이 열려 있고, `/admin/*`와 `POST /scrape/*`는 관리자 로그인 토큰이나 서버 내부 운영 키가 있어야 합니다.
+
+| 구분 | 개수 | 대표 엔드포인트 |
+| --- | --- | --- |
+| 앱용 | 19 | `GET /games`, `GET /standings`, `GET /players/:id`, `GET /game-summaries/:gameId`, `GET /player-movements`, `GET /app-notices/active`, `POST /app-events` |
+| 관리자용 | 26 | `POST /admin/auth/login`, `GET /admin/overview`, `GET /admin/server/endpoints`, `GET /admin/scrape/status`, `GET /admin/db/queries`, `GET /admin/app/screens`, `POST /admin/app-notices` |
+| 수집·운영용 | 11 | `POST /scrape/games`, `POST /scrape/play-by-play`, `POST /scrape/game-stats/backfill`, `GET /scrape-source-health` |
+
+목록 API는 `{ data, total, page, limit, totalPages }` 형태로 응답합니다. 파라미터와 응답 필드는 아래 [전체 API 목록](#api-목록)에 있습니다.
+
+## DB와 마이그레이션
+
+- PostgreSQL 16을 Docker Compose로 띄우고, 운영과 로컬 모두 `postgres:16-alpine` 이미지를 씁니다.
+- `synchronize`는 꺼 두고, 스키마는 `src/database/migrations/`의 마이그레이션 24개로만 바꿨습니다. 마이그레이션마다 되돌릴 수 있게 `down()`도 작성했습니다.
+- 배포할 때는 `pg_dump`로 DB를 먼저 백업하고, 앱을 재기동하기 전에 별도 `migrate` 컨테이너에서 마이그레이션을 실행합니다.
+
+## 수집과 실패 기록
+
+수집은 정해진 시간과 운영자가 직접 실행할 때 돌고, 실행할 때마다 결과를 한 줄씩 기록합니다.
+
+| 수집 대상 | 주기 (한국 시간) |
+| --- | --- |
+| 경기 일정, 결과 | 시즌 중에는 17시부터 다음 날 1시까지 매시와 경기 시간대 매시, 비시즌에는 17시에 한 번 |
+| 순위, 시즌 기록 | 시즌 중에는 17시부터 다음 날 1시까지 매시, 비시즌에는 17시에 한 번 |
+| 박스스코어(진행 중 경기), 문자중계(끝난 경기) | 17시부터 다음 날 1시까지 매시 |
+| 경기 프리뷰 | 매일 9시 |
+| 로스터 | 매일 18시 |
+| 선수 이동 현황 | 매일 10시, 16시 |
+
+- 요청마다 15초 타임아웃을 걸고, 같은 사이트에 보내는 요청 사이에는 0.3~2초 간격을 둡니다. 한 회차가 오래 걸려도 다음 회차와 겹치지 않게 막아 두었습니다.
+- 수집할 때마다 `scrape_source_health` 테이블에 소스 이름, 성공 여부, HTTP 상태, 걸린 시간, 저장 건수, 오류 메시지를 남깁니다.
+- `GET /admin/scrape/status`는 예정된 회차와 실제 실행 기록을 비교해서 소스별로 정상, 멈춤, 연속 실패를 판단합니다. 예정 시각에서 30분이 지나도록 기록이 없으면 멈춤으로 보고, 관리자 웹의 개요와 스크래핑 화면에 이 상태가 나옵니다.
+
+## 테스트와 CI
+
+- Jest 테스트는 409개입니다. 파서는 실제 응답을 저장해 둔 픽스처 24개로 검증합니다.
+- 검사는 `npm run format:check`, `npm run lint:check`(ESLint `recommendedTypeChecked`, 경고 0개), `npm run test` 순서로 돌립니다.
+- GitHub Actions CI는 `develop`에서 `main`으로 가는 릴리스 PR과 `main` push에서만 돕니다. `develop`으로 가는 기능 PR은 로컬 검증과 저장소의 AI 리뷰어([nest-reviewer](.claude/agents/nest-reviewer.md)) 검토를 거쳐 머지합니다.
+
+## 배포 흐름
+
+```mermaid
+flowchart LR
+  M["main 머지"] --> CI["CI<br/>포맷, 린트, 테스트"]
+  CI --> SSH["GitHub Actions가<br/>EC2에 SSH 접속<br/>scripts/deploy.sh 실행"]
+  SSH --> B["DB 백업<br/>pg_dump"] --> IMG["이미지 빌드<br/>app, migrate"] --> MIG["마이그레이션"] --> UP["app 재기동"] --> H["헬스체크"]
 ```
 
-CloudFront와 관리자 웹을 포함한 전체 구성, 지표 수집·관리자 조회 흐름, 배포 흐름은 [docs/STRUCTURE.md](docs/STRUCTURE.md)에 있습니다. API별 호출 경로는 아래 [API 호출 플로우](#api-호출-플로우), 새 모듈 추가 절차는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)에 있습니다.
+- 배포는 한 번에 하나씩만 돌고, 진행 중인 배포를 중간에 취소하지 않습니다. 서버에서 백필이 돌고 있으면 배포를 멈춥니다.
+- 헬스체크에서 200을 받지 못하면 배포 실패로 끝납니다. 되돌리는 방법과 상태 확인 절차는 [docs/DEPLOY_RUNBOOK.md](docs/DEPLOY_RUNBOOK.md)에 정리해 두었습니다.
 
 ## Claude Code로 개발하는 방식
 
-이 저장소의 코드는 Claude Code가 규칙·스킬·훅·서브에이전트를 따라 작성합니다. 여러 저장소가 공유하는 규칙은 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit)(`KIT_RULES.md`)에 두고, 이 서버는 그 복사본(`.claude/rules/kit-rules.md`, 키트가 바뀌면 동기화 PR로 갱신) 위에 `CLAUDE.md`와 `.claude/`로 서버 고유 규칙만 얹습니다.
+Claude Code로 개발하면서 규칙, 훅, 스킬, 리뷰용 서브에이전트를 만들어 두었습니다. 세 저장소가 같이 쓰는 규칙은 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit)에서 관리하고, 이 저장소는 그 복사본(`.claude/rules/kit-rules.md`)에 서버 규칙만 더해 씁니다. 자세한 내용은 [docs/CLAUDE_CODE.md](docs/CLAUDE_CODE.md)에 있습니다.
 
-```mermaid
-flowchart TD
-  START(["세션 시작"]) --> KIT["① 키트 공통 규칙<br/>.claude/rules/kit-rules.md<br/>PR base · 작업 맥락 · 커밋 전 검증"]
-  KIT --> PROJ["② 서버 규칙<br/>CLAUDE.md · .claude/rules/*<br/>계층 import 방향 · DI · 스크래핑 예의"]
-  PROJ --> ASK["개발 요청"]
-  ASK --> CTX["MEMORY.md · ERRORS.md<br/>필요한 섹션만 grep"]
-  CTX --> BRANCH["develop에서 작업 브랜치 생성<br/>feature/ · fix/ · chore/ · docs/"]
-  BRANCH --> KIND{"새 모듈·테이블이 필요한가?"}
-  KIND -- "예" --> ADD["/add-feature 스킬<br/>example 복사 → domain → infrastructure<br/>→ application → app.module 등록 → 마이그레이션"]
-  KIND -- "아니오" --> EDIT["코드 수정"]
-  ADD --> EDIT
-  EDIT -.->|"수정 전 훅"| GUARD_EDIT["block-generated-edit · guard-edit<br/>dist/ 수정 · develop/main에서 편집<br/>· 병합된 마이그레이션 수정 차단"]
-  EDIT -.->|"수정 후 훅"| FORMAT["format-on-save<br/>prettier 자동 적용"]
-  EDIT --> API{"엔드포인트·스케줄이 바뀌었나?"}
-  API -- "예" --> DOCS["/api-docs-sync 스킬<br/>README API 목록 · 호출 플로우 갱신"]
-  API -- "아니오" --> REVIEW
-  DOCS --> REVIEW["nest-reviewer 서브에이전트<br/>src/ 변경 PR마다 규칙표(C·T·S·R)로 판정<br/>차단 0건이 될 때까지 수정"]
-  REVIEW --> VERIFY["/verify 스킬<br/>format:check → lint:check → test"]
-  VERIFY --> COMMIT["커밋 · push<br/>사용자가 요청했을 때만"]
-  COMMIT -.->|"git 명령 전 훅"| GUARD_GIT["guard-git<br/>브랜치명 · Conventional Commits<br/>· main 직접 push 차단"]
-  COMMIT --> CONFLICT["develop과 충돌 확인<br/>git fetch · git merge-tree"]
-  CONFLICT --> PR["PR 생성<br/>base = develop · PR 템플릿 체크리스트"]
-  PR --> REVIEW["nest-reviewer 검토 후 develop에 스쿼시 머지<br/>(develop PR에는 CI 없음)"]
-  REVIEW -.->|"릴리스 PR develop → main"| CI["GitHub Actions CI<br/>format:check → lint:check → test"]
-```
-
-### 예시: 선수 상세 페이지의 "상대 타자별 삼진율" 기능
-
-위 [화면](#화면) 4번째 캡처의 "상대 타자별 삼진율"을 이 흐름으로 만들면 아래 순서가 됩니다. 결과물은 `plate-appearances` 모듈, `play-by-play` 스크래퍼, `GET /players/:id`의 `vsBatterStats` 필드입니다.
-
-| 단계 | 동작하는 것 | 이 기능에서 하는 일 |
+| 구분 | 위치 | 이 저장소에서 하는 일 |
 | --- | --- | --- |
-| 요청 | — | "선수 상세 페이지에 투수가 상대한 타자별 삼진율을 보여줄 데이터를 만들어줘" |
-| 맥락 확인 | `kit-rules.md` 작업 맥락 → `MEMORY.md` | "실시간 경기 데이터는 네이버 스포츠" 결정 섹션만 읽고, 타석 데이터 소스로 네이버 문자중계 API를 고름 |
-| 브랜치 | `guard-edit` 훅, `guard-git` 훅 | `develop`에서 바로 고치려 하면 차단 → `feature/batter-pitcher-matchup-stats` 생성, 브랜치명 규약 검사 |
-| 새 모듈 | `/add-feature` 스킬, `.claude/rules/architecture.md` | `example`을 복사해 `plate-appearances` 모듈 생성: 도메인 엔티티, `PLATE_APPEARANCE_REPOSITORY` 토큰, `*.orm-entity.ts`, `toDomain`/`toOrm` 구현체, `app.module.ts` 등록, 마이그레이션 생성 |
-| 스크래퍼 | `CLAUDE.md` 공통 규칙 (스크래핑 예의) | `play-by-play.scraper.ts`가 15초 타임아웃(`scrape-request.ts`)을 쓰고 이닝 요청 사이에 딜레이를 둠, 스케줄러에 등록 |
-| 모듈 조합 | `.claude/rules/architecture.md` (다른 모듈은 exports된 service로) | `players`가 `PlateAppearanceService`를 주입받아 `GET /players/:id`에 `vsBatterStats`를 붙임 — 다른 모듈의 repository 토큰은 쓰지 않음 |
-| 편집 중 | `format-on-save`, `guard-edit` 훅 | 저장할 때마다 prettier 적용, 이미 병합된 마이그레이션은 수정 차단 |
-| API 문서 | `/api-docs-sync` 스킬 | README `GET /players/:id` 설명에 `vsBatterStats`, `## API 목록`에 `/scrape/play-by-play`와 실행 시각 추가 |
-| 리뷰 | `nest-reviewer` 서브에이전트 | 규칙표로 diff를 판정: 모듈 공개 면(S-02), 스크래퍼 타임아웃·딜레이(R-01·R-02), 파서 픽스처 테스트(R-04), 마이그레이션 `down()`(S-10) 등. 차단 0건이 될 때까지 고침 |
-| 검증 | `/verify` 스킬 | `format:check` → `lint:check` → `test` |
-| 커밋 | `guard-git` 훅, `.claude/rules/git-workflow.md` | `feat(plate-appearances): ...` — scope는 모듈 디렉터리명 |
-| PR | `kit-rules.md` git, PR 템플릿 | `git merge-tree`로 `develop`과 충돌이 없는지 확인 → base `develop`으로 PR, "README API 목록 업데이트" 체크, 리뷰 결과 블록을 "리뷰" 절에 붙임 |
+| 규칙 | `CLAUDE.md`, `.claude/rules/*` | 계층 import 방향, DI와 repository 배치, 예외 변환 위치, 수집 요청 규칙 |
+| 훅 | `.claude/hooks/*` | 생성 파일과 이미 병합된 마이그레이션의 수정 차단, 자동 포맷, 브랜치 이름과 커밋 메시지 검사 |
+| 스킬 | `.claude/skills/*` | `/add-feature`(모듈 추가), `/api-docs-sync`(API 문서 갱신), `/verify`(CI와 같은 검사) |
+| 리뷰 서브에이전트 | `.claude/agents/nest-reviewer.md` | PR을 열기 전에 린터로 잡지 못하는 구조 규칙 위반을 차단 또는 권고로 판정 |
 
-### 규칙을 어디에 두는가
-
-매 턴 컨텍스트에 들어가는 규칙은 최소로 두고, 기계적으로 판정할 수 있는 것은 훅으로, 특정 작업에서만 필요한 절차는 스킬로 내립니다.
-
-| 층 | 위치 | 언제 동작하나 | 이 저장소에서 하는 일 |
-| --- | --- | --- | --- |
-| 규칙 | 키트 공통 규칙 `.claude/rules/kit-rules.md` → `CLAUDE.md` → `.claude/rules/*` | 항상 (매 턴) | 계층 import 방향, DI·repository 배치, 예외 변환 위치, 스크래핑 예의, PR·충돌 확인 |
-| 훅 | `.claude/hooks/*` (`.claude/settings.json`에 등록) | 도구 호출 때 자동 | 생성 파일·병합된 마이그레이션 보호, 자동 포맷, git 규약 강제 |
-| 스킬 | `.claude/skills/*` | 관련 작업일 때 | `/add-feature`, `/api-docs-sync`, `/verify` |
-| 서브에이전트 | `.claude/agents/nest-reviewer.md` | `src/`를 바꾼 PR을 열기 전마다 | 린터가 못 잡는 아키텍처·스크래퍼 규칙을 규칙 ID·차단/권고로 판정 |
-
-훅·스킬별 자세한 설명은 [docs/CLAUDE_CODE.md](docs/CLAUDE_CODE.md)에 있습니다.
-
-## 서버 구동 방법
+## 로컬 실행
 
 ### 1. 의존성 설치
 
@@ -182,7 +145,7 @@ npm install
 
 ### 2. 환경변수 설정
 
-`.env.example`을 복사해 `.env`를 만들고 필요 시 값을 수정합니다.
+`.env.example`을 복사해 `.env`를 만들고 필요 시 값을 수정합니다. 관리자 계정, 토큰 서명 키, 운영 키 같은 값은 `.env`에만 두고 커밋하지 않습니다.
 
 ```bash
 cp .env.example .env
@@ -198,7 +161,7 @@ cp .env.example .env
 | `DB_DATABASE` | Postgres 데이터베이스명 | `doo_kbo` |
 | `DB_SYNCHRONIZE` | TypeORM synchronize 여부 (운영에서는 `false` 유지) | `false` |
 | `DB_LOGGING` | TypeORM 쿼리 로깅 여부 | `false` |
-| `CHROMIUM_PATH` | 네이버 스포츠 API 호출에 쓰는 Chromium/Chrome 실행 파일 경로. 로컬에서 네이버를 쓰는 스크래핑(`/scrape/games`의 보정, `/scrape/game-stats`, `/scrape/play-by-play`)을 돌릴 때만 필요 | 없음 (Docker 이미지는 `/usr/bin/chromium`) |
+| `CHROMIUM_PATH` | Chromium/Chrome 실행 파일 경로. 로컬에서 네이버 스포츠 수집(`/scrape/games`의 보정, `/scrape/game-stats`, `/scrape/play-by-play`)을 돌릴 때만 필요 | 없음 (Docker 이미지는 `/usr/bin/chromium`) |
 
 ### 3. 로컬 Postgres 실행 (Docker)
 
@@ -234,17 +197,18 @@ npm run lint:check     # 정적 분석 (경고 0개, CI와 동일 — npm run li
 npm run test           # 전체 테스트
 ```
 
-## 배포
+## 전체 API 목록
 
-프로덕션용 `Dockerfile`/`docker-compose.prod.yml`이 준비되어 있습니다. AWS EC2 프리티어 기준 배포 절차는 [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) 참고.
+엔드포인트별 파라미터, 응답 필드, 호출 흐름은 아래를 펼치면 볼 수 있습니다.
 
-`main`에 병합되면 GitHub Actions(`.github/workflows/deploy.yaml`)가 CI를 통과한 뒤 `scripts/deploy.sh`로 EC2에 자동 배포합니다(DB 백업 → 빌드 → postgres 설정 반영 → 마이그레이션 → 재기동 → 헬스체크). 필요한 시크릿은 [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md#8-자동-배포-github-actions) 참고. 배포·검증·롤백·문제 해결 절차는 [docs/DEPLOY_RUNBOOK.md](./docs/DEPLOY_RUNBOOK.md).
+<details>
+<summary>API 목록과 호출 플로우 펼치기</summary>
 
 ## API 목록
 
 응답 형식은 컨트롤러 참고 (별도 global prefix 없음). 목록 API는 페이지네이션 공통 응답 `{ data, total, page, limit, totalPages }`을 사용하며, `page`/`limit` 기본값은 각각 `1`/`20` (`limit` 최대 `100`), `sortOrder` 기본값은 `ASC`.
 
-**관리자 인증**: `/admin/*`(로그인 제외), `POST /scrape/*`, `GET /scrape-source-health`는 `Authorization: Bearer <토큰>`(관리자 로그인) 또는 `X-Admin-Key: <운영 키>`(서버 `.env`의 `ADMIN_API_KEY`, 서버 안 호출용)가 있어야 하고 없으면 401입니다. 앱이 쓰는 조회 API(`GET /app-notices/active` 포함)와 `POST /app-events`는 인증 없이 열려 있습니다. CORS는 `ADMIN_WEB_ORIGINS`(기본 `https://shot013.github.io`, `http://localhost:5173`)만 허용합니다.
+**관리자 인증**: `/admin/*`(로그인 제외), `POST /scrape/*`, `GET /scrape-source-health`는 `Authorization: Bearer <토큰>`(관리자 로그인) 또는 `X-Admin-Key: <운영 키>`(서버 `.env`의 `ADMIN_API_KEY`, 서버 안 호출용)가 있어야 하고 없으면 401입니다. 앱이 쓰는 조회 API(`GET /app-notices/active` 포함)와 `POST /app-events`는 인증 없이 열려 있습니다. CORS는 `ADMIN_WEB_ORIGINS`에 적은 관리자 웹 주소만 허용합니다.
 
 **현재 시즌**: `seasonYear`를 생략하면 현재 시즌을 씁니다(`src/modules/game/application/season.service.ts`). 현재 시즌은 정규시즌 개막 7일 전이 지난 가장 최근 시즌이라, 비시즌(1월~개막 전)에는 직전 시즌을 그대로 보여 줍니다. 일정이 하나도 없으면 KST 오늘의 연도를 쓰고, 서버 `.env`의 `CURRENT_SEASON_YEAR`(4자리 연도)가 있으면 그 값을 씁니다(비상용, 재시작 후 적용).
 
@@ -506,9 +470,7 @@ Controller (application/*.controller.ts)
 ScrapeController (application/scrape.controller.ts)
   → ScrapeService (application/scrape.service.ts)
     → Scraper (infrastructure/scrapers/*.scraper.ts)
-        KBO의 내부 API·페이지는 직접 fetch로 요청해 응답을 파싱
-        네이버 스포츠 API는 NaverBrowserClient가 헤드리스 Chromium으로 네이버 문서를 연 뒤
-        그 페이지 안에서 fetch로 요청 (한 번에 하나씩, 마지막 요청 30초 뒤 브라우저 종료)
+        KBO 공식 사이트와 네이버 스포츠에 요청해 응답을 파싱 (네이버는 한 번에 하나씩)
       → 파싱 결과를 Game/Standing/GameStat/Player 도메인 엔티티로 변환
         → 각 모듈의 Service.upsert()로 건별 저장 (개별 실패는 warn 로그 후 계속 진행)
     → ScrapeSourceHealthService.log()로 성공/실패·소요시간·저장 건수 기록
@@ -528,3 +490,5 @@ ScrapeController (application/scrape.controller.ts)
 - `POST /scrape/roster`: `RosterScraper`가 `Player/Search.aspx` 폼 postback으로 팀별 선수 목록(포지션/등번호/출신교)을 요청·파싱 → `PlayerService.upsert()`. `body.teamCode` 미지정 시 전체 팀 순회
 
 두 백필(`/scrape/game-stats/backfill`, `/scrape/play-by-play/backfill`)을 제외한 나머지 스크래핑 API는 실패하면(빈 결과 포함) `scrape-source-health`에 `FAILURE`로 기록되고 예외가 컨트롤러까지 그대로 전파됩니다(500 응답). 백필은 대상 시즌에 `FINISHED` 경기가 하나도 없을 때만 이렇게 실패하고, 개별 경기 실패는 삼켜서 계속 진행합니다.
+
+</details>
