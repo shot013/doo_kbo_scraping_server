@@ -407,4 +407,31 @@ describe('ScrapeScheduler.scrapePlayerMovements', () => {
     );
     jest.restoreAllMocks();
   });
+
+  it('앞 회차가 아직 돌고 있으면 이번 회차는 건너뛰고, 끝나면 다음 회차는 다시 돈다', async () => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    let finish: () => void = () => undefined;
+    const scrape = jest
+      .fn<Promise<unknown>, []>()
+      .mockImplementationOnce(
+        () => new Promise<unknown>((resolve) => (finish = () => resolve({}))),
+      )
+      .mockResolvedValue({});
+    const scheduler = new ScrapeScheduler(
+      {} as unknown as ScrapeService,
+      {} as unknown as GameService,
+      seasonServiceStub({ inSeason: false }),
+      { scrape } as unknown as PlayerMovementScrapeService,
+    );
+
+    const first = scheduler.scrapePlayerMovements();
+    await scheduler.scrapePlayerMovements();
+    expect(scrape).toHaveBeenCalledTimes(1);
+
+    finish();
+    await first;
+    await scheduler.scrapePlayerMovements();
+    expect(scrape).toHaveBeenCalledTimes(2);
+    jest.restoreAllMocks();
+  });
 });

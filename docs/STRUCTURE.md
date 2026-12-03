@@ -132,7 +132,7 @@ sequenceDiagram
   participant DB as Postgres
 
   alt 자동
-    Cron->>Svc: scrapeGames() 등 (매시 정각, 09시 프리뷰, 10·16시 선수 이동, 18시 로스터)
+    Cron->>Svc: scrapeGames() 등 (매시 정각, 09시 프리뷰, 9시 30분~21시 30분 매시 선수 이동, 18시 로스터)
   else 수동 · 백필
     Ops->>Svc: POST /scrape/* (가드 통과 후)
   end
@@ -247,11 +247,11 @@ sequenceDiagram
 
 ### 4.7 전력 보강 현황
 
-하루 두 번 KBO 선수 이동 현황 표를 항목별로 받아, 공시 한 줄을 그대로 `player_transactions`에 저장합니다. 같은 줄은 한 번만 남습니다. 앱이 조회하면 그때 "N 시즌 대비" 기간(직전 시즌 한국시리즈 다음 날부터)을 정하고, 공시를 영입·잔류·이탈로 바꿔 돌려줍니다. 2026-12부터는 소속선수 추가 등록, 임의해지 복귀, 치료·재활 명단까지 모든 이동 종류를 받습니다(KAN-123). FA 계약이 잔류인지 이적인지는 그 선수의 FA 자격취득 공시 팀과 맞춰 정하므로, 원본을 저장하고 조회 때 계산합니다.
+낮과 저녁(9시 30분~21시 30분)에 한 시간마다 KBO 선수 이동 현황 표를 항목별로 받아, 공시 한 줄을 그대로 `player_transactions`에 저장합니다. 같은 줄은 한 번만 남습니다. 앱이 조회하면 그때 "N 시즌 대비" 기간(직전 시즌 한국시리즈 다음 날부터)을 정하고, 공시를 영입·잔류·이탈로 바꿔 돌려줍니다. 2026-12부터는 소속선수 추가 등록, 임의해지 복귀, 치료·재활 명단까지 모든 이동 종류를 받습니다(KAN-123). FA 계약이 잔류인지 이적인지는 그 선수의 FA 자격취득 공시 팀과 맞춰 정하므로, 원본을 저장하고 조회 때 계산합니다.
 
 ```mermaid
 sequenceDiagram
-  participant Cron as ScrapeScheduler<br/>(10시 · 16시 KST)
+  participant Cron as ScrapeScheduler<br/>(9:30~21:30 매시 30분 KST)
   participant S as PlayerMovementScrapeService
   participant KBO as KBO GetTradeList
   participant M as player-movements

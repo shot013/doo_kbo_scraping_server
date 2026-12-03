@@ -64,7 +64,7 @@ API는 전역 prefix 없이 56개입니다. 앱이 쓰는 조회 API와 `POST /a
 | 박스스코어(진행 중 경기), 문자중계(끝난 경기) | 17시부터 다음 날 1시까지 매시 |
 | 경기 프리뷰 | 매일 9시 |
 | 로스터 | 매일 18시 |
-| 선수 이동 현황 | 매일 10시, 16시 |
+| 선수 이동 현황 | 매일 9시 30분부터 21시 30분까지 매시 30분 (하루 13회) |
 
 - 요청마다 15초 타임아웃을 걸고, 같은 사이트에 보내는 요청 사이에는 0.3~2초 간격을 둡니다. 한 회차가 오래 걸려도 다음 회차와 겹치지 않게 막아 두었습니다.
 - 수집할 때마다 `scrape_source_health` 테이블에 소스 이름, 성공 여부, HTTP 상태, 걸린 시간, 저장 건수, 오류 메시지를 남깁니다.
@@ -293,7 +293,7 @@ npm run test           # 전체 테스트
 | POST | `/scrape/game-stats` | body: `gameId`(필수) | 특정 경기의 선수 기록 스크래핑 실행 (점수표는 저장하지 않음) | O (17시~다음날 1시, 매 정시 — 당일 경기 중 `IN_PROGRESS` 상태만 자동 대상. 종료 경기의 박스스코어는 `/scrape/play-by-play` 회차가 함께 저장) |
 | POST | `/scrape/game-stats/backfill` | body: `seasonYear`(미지정 시 현재 시즌) | 시즌 전체 `FINISHED` 경기의 박스스코어를 재스크랩(upsert)해 백필 | X (일회성/수동 트리거) |
 | POST | `/scrape/roster` | body: `teamCode`(미지정 시 전체 팀) | 팀 로스터(포지션/등번호/출신교) 스크래핑 실행 | O (매일 18:00 KST) |
-| POST | `/scrape/player-movements` | - | 올해(1월에는 지난해도) KBO 선수 이동 현황의 수집 항목 17개를 받아 `player_transactions`에 저장 | O (매일 10:00, 16:00 KST) |
+| POST | `/scrape/player-movements` | - | 올해(1월에는 지난해도) KBO 선수 이동 현황의 수집 항목 17개를 받아 `player_transactions`에 저장 | O (매일 09:30~21:30 KST, 매시 30분. 정각의 다른 KBO 수집과 겹치지 않게 30분에 돌고, 이전 회차가 끝나지 않았으면 그 회차는 건너뜀) |
 | POST | `/scrape/play-by-play` | body: `gameId`(필수) | 특정 경기의 박스스코어, 타석 단위 문자중계(타자-투수 매치업/결과), 경기 이벤트(득점·교체), 점수표를 차례로 스크래핑·저장. 응답의 `itemsScraped`는 저장한 타석 수 | O (17시~다음날 1시, 매 정시 — 당일 경기 중 `FINISHED` 상태만 자동 대상) |
 | POST | `/scrape/play-by-play/backfill` | body: `seasonYear`(미지정 시 현재 시즌) | 시즌 전체 `FINISHED` 경기를 `/scrape/play-by-play`와 같은 흐름으로 재스크랩해 백필 (경기 요약 백필도 이것 하나로 됨) | X (일회성/수동 트리거) |
 
