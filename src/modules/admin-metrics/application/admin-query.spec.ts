@@ -7,6 +7,8 @@ import {
   parseAdminScope,
   parseDbQueryId,
   parseDbSortBy,
+  parseInstallEventsQuery,
+  parseInstallId,
 } from './admin-query';
 
 describe('admin query parsing', () => {
@@ -76,5 +78,40 @@ describe('admin DB query parsing', () => {
     expect(parseAdminScope('')).toBe('app');
     expect(parseAdminScope('all')).toBe('all');
     expect(() => parseAdminScope('admin')).toThrow(BadRequestException);
+  });
+});
+
+describe('admin install history parsing', () => {
+  it('accepts UUID install ids in lower case and rejects others', () => {
+    expect(parseInstallId('AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA')).toBe(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    );
+    expect(() => parseInstallId('3f2a9c1e')).toThrow(BadRequestException);
+    expect(() => parseInstallId("' OR 1=1 --")).toThrow(BadRequestException);
+  });
+
+  it('defaults and caps the events limit at 100', () => {
+    expect(parseInstallEventsQuery({})).toEqual({
+      cursor: { before: undefined, after: undefined, around: undefined },
+      limit: 100,
+    });
+    expect(parseInstallEventsQuery({ limit: '500' }).limit).toBe(100);
+    expect(parseInstallEventsQuery({ limit: '30' }).limit).toBe(30);
+    expect(() => parseInstallEventsQuery({ limit: '0' })).toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('takes one cursor of positive event ids', () => {
+    expect(parseInstallEventsQuery({ around: '42' }).cursor.around).toBe(42);
+    expect(() => parseInstallEventsQuery({ before: '-1' })).toThrow(
+      BadRequestException,
+    );
+    expect(() => parseInstallEventsQuery({ after: 'x' })).toThrow(
+      BadRequestException,
+    );
+    expect(() => parseInstallEventsQuery({ before: '1', after: '2' })).toThrow(
+      BadRequestException,
+    );
   });
 });

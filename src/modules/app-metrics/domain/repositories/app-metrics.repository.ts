@@ -68,11 +68,53 @@ export interface AppStoredEvent {
   eventType: string;
   name: string;
   route: string | null;
+  previousRoute: string | null;
+  installId: string | null;
+  sessionId: string | null;
   appVersion: string | null;
   platform: string | null;
   osVersion: string | null;
   params: Record<string, unknown> | null;
   occurredAt: Date;
+}
+
+/** 사용자 목록 한 줄. 기간 안에 원본 기록이 있는 설치만 든다. */
+export interface AppInstallListRow {
+  installId: string;
+  /** 기간 안 원본 기록의 한국 날짜 수. */
+  activeDays: number;
+}
+
+/** 한 설치의 기간과 상관없는 값. 날짜는 날짜별 설치, 시각과 최근 버전은 원본(90일)에서 읽는다. */
+export interface AppInstallProfile {
+  installId: string;
+  /** 날짜별 설치의 첫날. 없으면 원본의 첫 기록 날짜. */
+  firstSeenDay: string;
+  /** 날짜별 설치의 마지막 날. */
+  lastSeenDay: string | null;
+  /** 날짜별 설치의 전체 날짜 수. */
+  dayCount: number;
+  /** 원본의 가장 마지막 기록 시각. 원본이 지워졌으면 null. */
+  lastUsedAt: Date | null;
+  /** 가장 최근 기록의 값(원본, 없으면 날짜별 설치). */
+  appVersion: string;
+  platform: string;
+  osVersion: string | null;
+}
+
+/** 원본 정렬 키. 최신순은 (occurredAt DESC, id DESC). */
+export interface AppEventPosition {
+  occurredAt: Date;
+  id: number;
+}
+
+export interface AppInstallEventQuery {
+  installId: string;
+  since: Date;
+  /** older는 최신순으로 position보다 오래된 것, newer는 오래된 순으로 position보다 새 것. */
+  direction: 'older' | 'newer';
+  position?: AppEventPosition;
+  take: number;
 }
 
 export interface AppMetricsMeta {
@@ -123,6 +165,27 @@ export interface AppMetricsRepository {
     skip: number,
     take: number,
   ): Promise<[AppStoredEvent[], number]>;
+
+  /** 기간 안에 기록을 보낸 설치를 전체 기준 마지막 기록이 늦은 순으로. 전체 줄 수와 함께. */
+  findInstalls(
+    range: AppMetricRange,
+    filter: AppMetricFilter,
+    skip: number,
+    take: number,
+  ): Promise<[AppInstallListRow[], number]>;
+  /** 날짜별 설치나 원본에 한 번이라도 있는 설치만 돌려준다. */
+  installProfiles(installIds: string[]): Promise<AppInstallProfile[]>;
+  /** since 이후 원본의 실행 수와 오류 수. */
+  installActivity(
+    installId: string,
+    since: Date,
+  ): Promise<{ sessionCount: number; errorCount: number }>;
+  findInstallEvent(
+    installId: string,
+    id: number,
+    since: Date,
+  ): Promise<AppStoredEvent | null>;
+  findInstallEvents(query: AppInstallEventQuery): Promise<AppStoredEvent[]>;
 
   /** 기준 시각보다 오래된 1시간 집계를 하루(KST) 집계로 합친다. 합친 원래 행 수를 돌려준다. */
   rollUpToDaily(before: Date): Promise<number>;

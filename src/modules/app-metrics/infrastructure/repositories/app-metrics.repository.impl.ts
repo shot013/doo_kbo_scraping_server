@@ -9,6 +9,9 @@ import {
   AppEventAggregateQuery,
   AppEventBucket,
   AppEventGroupKey,
+  AppInstallEventQuery,
+  AppInstallListRow,
+  AppInstallProfile,
   AppMetricFilter,
   AppMetricRange,
   AppMetricsMeta,
@@ -384,6 +387,160 @@ export class AppMetricsRepositoryImpl implements AppMetricsRepository {
     return [rows.map((row) => this.toStoredEvent(row)), total];
   }
 
+  async findInstalls(
+    range: AppMetricRange,
+    filter: AppMetricFilter,
+    skip: number,
+    take: number,
+  ): Promise<[AppInstallListRow[], number]> {
+    const params: unknown[] = [range.from, range.to];
+    const where =
+      'occurred_at >= $1 AND occurred_at < $2 AND install_id IS NOT NULL' +
+      appendFilter(filter, params);
+    params.push(take, skip);
+    // 목록에 드는 설치는 기간·필터로 고르고, 순서는 기간과 상관없는 원본 전체의 마지막 기록으로 정한다.
+    const rows: Row[] = await this.eventRepository.query(
+      `WITH members AS (
+         SELECT install_id,
+                COUNT(DISTINCT (occurred_at AT TIME ZONE 'Asia/Seoul')::date)::int AS active_days
+         FROM app_events WHERE ${where}
+         GROUP BY install_id
+       ),
+       last AS (
+         SELECT install_id, MAX(occurred_at) AS last_at
+         FROM app_events
+         WHERE install_id IN (SELECT install_id FROM members)
+         GROUP BY install_id
+       )
+       SELECT m.install_id, m.active_days, COUNT(*) OVER ()::int AS total
+       FROM members m LEFT JOIN last l USING (install_id)
+       ORDER BY l.last_at DESC NULLS LAST, m.install_id
+       LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params,
+    );
+    const total =
+      rows.length > 0
+        ? num(rows[0].total)
+        : skip > 0
+          ? await this.countUsers(range, filter)
+          : 0;
+    return [
+      rows.map((row) => ({
+        installId: String(row.install_id),
+        activeDays: num(row.active_days),
+      })),
+      total,
+    ];
+  }
+
+  async installProfiles(installIds: string[]): Promise<AppInstallProfile[]> {
+    if (installIds.length === 0) return [];
+    const rows: Row[] = await this.eventRepository.query(
+      `WITH ids AS (SELECT unnest($1::uuid[]) AS install_id),
+       d AS (
+         SELECT install_id,
+                to_char(MIN(day), 'YYYY-MM-DD') AS first_day,
+                to_char(MAX(day), 'YYYY-MM-DD') AS last_day,
+                COUNT(*)::int AS day_count
+         FROM app_daily_installs WHERE install_id = ANY($1::uuid[])
+         GROUP BY install_id
+       ),
+       dl AS (
+         SELECT DISTINCT ON (install_id) install_id, app_version, platform, os_version
+         FROM app_daily_installs WHERE install_id = ANY($1::uuid[])
+         ORDER BY install_id, day DESC
+       ),
+       ef AS (
+         SELECT install_id,
+                to_char(MIN(occurred_at) AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS first_day
+         FROM app_events WHERE install_id = ANY($1::uuid[])
+         GROUP BY install_id
+       ),
+       el AS (
+         SELECT DISTINCT ON (install_id) install_id, occurred_at, app_version, platform, os_version
+         FROM app_events WHERE install_id = ANY($1::uuid[])
+         ORDER BY install_id, occurred_at DESC, id DESC
+       )
+       SELECT ids.install_id,
+              COALESCE(d.first_day, ef.first_day) AS first_day,
+              d.last_day,
+              COALESCE(d.day_count, 0) AS day_count,
+              el.occurred_at AS last_at,
+              COALESCE(el.app_version, dl.app_version) AS app_version,
+              COALESCE(el.platform, dl.platform) AS platform,
+              CASE WHEN el.install_id IS NULL THEN dl.os_version ELSE el.os_version END AS os_version
+       FROM ids
+       LEFT JOIN d USING (install_id)
+       LEFT JOIN dl USING (install_id)
+       LEFT JOIN ef USING (install_id)
+       LEFT JOIN el USING (install_id)
+       WHERE d.install_id IS NOT NULL OR el.install_id IS NOT NULL`,
+      [installIds],
+    );
+    return rows.map((row) => ({
+      installId: String(row.install_id),
+      firstSeenDay: dayString(row.first_day),
+      lastSeenDay: row.last_day === null ? null : dayString(row.last_day),
+      dayCount: num(row.day_count),
+      lastUsedAt: row.last_at === null ? null : new Date(row.last_at),
+      appVersion: String(row.app_version ?? ''),
+      platform: String(row.platform ?? ''),
+      osVersion: row.os_version === null ? null : String(row.os_version),
+    }));
+  }
+
+  async installActivity(
+    installId: string,
+    since: Date,
+  ): Promise<{ sessionCount: number; errorCount: number }> {
+    const rows: Row[] = await this.eventRepository.query(
+      `SELECT COUNT(DISTINCT session_id)::int AS sessions,
+              COUNT(*) FILTER (WHERE event_type = 'error')::int AS errors
+       FROM app_events WHERE install_id = $1 AND occurred_at >= $2`,
+      [installId, since],
+    );
+    return {
+      sessionCount: num(rows[0]?.sessions),
+      errorCount: num(rows[0]?.errors),
+    };
+  }
+
+  async findInstallEvent(
+    installId: string,
+    id: number,
+    since: Date,
+  ): Promise<AppStoredEvent | null> {
+    const row = await this.eventRepository
+      .createQueryBuilder('e')
+      .where('e.id = :id AND e.installId = :installId', { id, installId })
+      .andWhere('e.occurredAt >= :since', { since })
+      .getOne();
+    return row ? this.toStoredEvent(row) : null;
+  }
+
+  async findInstallEvents(
+    query: AppInstallEventQuery,
+  ): Promise<AppStoredEvent[]> {
+    if (query.take <= 0) return [];
+    const order = query.direction === 'older' ? 'DESC' : 'ASC';
+    const qb = this.eventRepository
+      .createQueryBuilder('e')
+      .where('e.installId = :installId', { installId: query.installId })
+      .andWhere('e.occurredAt >= :since', { since: query.since });
+    if (query.position) {
+      qb.andWhere(
+        `(e.occurredAt, e.id) ${query.direction === 'older' ? '<' : '>'} (:at, :id)`,
+        { at: query.position.occurredAt, id: query.position.id },
+      );
+    }
+    const rows = await qb
+      .orderBy('e.occurredAt', order)
+      .addOrderBy('e.id', order)
+      .limit(query.take)
+      .getMany();
+    return rows.map((row) => this.toStoredEvent(row));
+  }
+
   async rollUpToDaily(before: Date): Promise<number> {
     const rows: Row[] = await this.metricRepository.query(
       `WITH old AS (
@@ -429,6 +586,9 @@ export class AppMetricsRepositoryImpl implements AppMetricsRepository {
       eventType: row.eventType,
       name: row.name,
       route: row.route,
+      previousRoute: row.previousRoute,
+      installId: row.installId,
+      sessionId: row.sessionId,
       appVersion: row.appVersion,
       platform: row.platform,
       osVersion: row.osVersion,
