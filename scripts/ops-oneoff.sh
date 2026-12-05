@@ -1,25 +1,23 @@
 main() {
-  # 읽기 전용 GET만. 공개 저장소 로그라 설치 id와 기록 내용은 출력하지 않는다.
   cd ~/doo_kbo_scraping_server
-  KEY=$(grep '^ADMIN_API_KEY=' .env | cut -d= -f2- | tr -d "'")
-  B=http://localhost:3651
-  FROM=$(date -u -d '-30 days' +%FT%TZ)
-  for u in /admin/app/installs /admin/app/installs/00000000-0000-4000-8000-000000000000 /admin/app/installs/00000000-0000-4000-8000-000000000000/events; do
-    echo "no token $u -> $(curl -s -o /dev/null -w '%{http_code}' $B$u)"
-  done
-  L=$(curl -s -H "X-Admin-Key: $KEY" "$B/admin/app/installs?from=$FROM&limit=100")
-  echo "installs total: $(echo "$L" | grep -o '"total":[0-9]*')"
-  S=$(curl -s -H "X-Admin-Key: $KEY" "$B/admin/app/starts?from=$FROM")
-  echo "starts userCount: $(echo "$S" | grep -o '"userCount":[0-9]*' | head -1)"
-  ID=$(echo "$L" | grep -o '"installId":"[0-9a-f-]*"' | head -1 | cut -d'"' -f4)
-  LU=$(echo "$L" | grep -o '"lastUsedAt":"[^"]*"' | head -1)
-  SUM=$(curl -s -w '\n%{http_code}' -H "X-Admin-Key: $KEY" "$B/admin/app/installs/$ID")
-  echo "summary status: $(echo "$SUM" | tail -1), same lastUsedAt as list: $(echo "$SUM" | grep -qF "$LU" && echo yes || echo no), keys: $(echo "$SUM" | head -1 | grep -o '"[a-zA-Z]*":' | tr -d '":' | tr '\n' ' ')"
-  EV=$(curl -s -w '\n%{http_code}' -H "X-Admin-Key: $KEY" "$B/admin/app/installs/$ID/events")
-  echo "events status: $(echo "$EV" | tail -1), items: $(echo "$EV" | head -1 | grep -o '"occurredAt"' | wc -l), $(echo "$EV" | head -1 | grep -o '"has[A-Za-z]*":[a-z]*' | tr '\n' ' ')"
-  E=$(curl -s -H "X-Admin-Key: $KEY" "$B/admin/app/errors?from=$FROM&limit=5")
-  echo "errors with installId: $(echo "$E" | grep -o '"installId":"' | wc -l) of $(echo "$E" | grep -o '"occurredAt"' | wc -l)"
-  echo "bad id -> $(curl -s -o /dev/null -w '%{http_code}' -H "X-Admin-Key: $KEY" $B/admin/app/installs/xyz)"
-  docker compose -f docker-compose.prod.yml logs --since 15m --no-color app | grep -ciE ' error |exception' || true
+  docker compose -f docker-compose.prod.yml exec -T -e PGOPTIONS='-c pg_stat_statements.track=none' postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT now() AT TIME ZONE 'Asia/Seoul' AS now_kst;
+-- 12/03 21:00 KST 이후 1시간 구간 요청 전부 (via별)
+SELECT to_char(bucket_start AT TIME ZONE 'Asia/Seoul','MM-DD HH24') AS kst_hour, method, route, status_code, via, request_count, max_duration_ms
+FROM request_metrics WHERE bucket_minutes = 60 AND bucket_start >= '2026-12-03 12:00+00' ORDER BY bucket_start, route, via;
+-- 하루 구간 via별 앱 API 합계 (최근 10일)
+SELECT (bucket_start AT TIME ZONE 'Asia/Seoul')::date AS kst_day, bucket_minutes, via, sum(request_count) FILTER (WHERE route = '/games') AS games, sum(request_count) FILTER (WHERE route = '/app-events') AS app_events, sum(request_count) AS all_reqs
+FROM request_metrics WHERE bucket_start >= now() - interval '10 days' GROUP BY 1,2,3 ORDER BY 1 DESC,2,3;
+-- /app-events 수신 오류
+SELECT occurred_at AT TIME ZONE 'Asia/Seoul' AS kst, method, path, status_code, via, left(message,200) FROM server_error_logs WHERE path LIKE '/app-events%' ORDER BY occurred_at DESC LIMIT 20;
+SELECT occurred_at AT TIME ZONE 'Asia/Seoul' AS kst, method, path, status_code, via, left(message,120) FROM server_error_logs WHERE occurred_at >= '2026-12-03 12:00+00' ORDER BY occurred_at DESC LIMIT 30;
+-- 앱 원본 기록 마지막 시각·버전별
+SELECT max(occurred_at) AT TIME ZONE 'Asia/Seoul' AS last_event_kst, max(created_at) AT TIME ZONE 'Asia/Seoul' AS last_received_kst FROM app_events;
+SELECT app_version, platform, count(*), max(occurred_at) AT TIME ZONE 'Asia/Seoul' AS last_kst FROM app_events GROUP BY 1,2 ORDER BY 4 DESC;
+SQL
+  echo '--- 앱 컨테이너 기동 시각'
+  docker inspect -f '{{.State.StartedAt}}' "$(docker compose -f docker-compose.prod.yml ps -q app)"
+  echo '--- 오늘 app 로그에서 games/app-events 언급 (05:00~05:40 UTC)'
+  docker compose -f docker-compose.prod.yml logs --since 2026-12-05T04:50:00Z --until 2026-12-05T05:40:00Z --no-color app 2>/dev/null | grep -iE 'games|app-events|error|warn' | tail -40
 }
 main </dev/null
