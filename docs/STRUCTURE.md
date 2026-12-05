@@ -195,7 +195,7 @@ flowchart LR
 
 ### 4.5 관리자 로그인과 지표 조회
 
-관리자 웹은 로그인해서 받은 토큰을 붙여 `/admin/*`을 부릅니다. 조회 API는 집계 테이블과 스크랩 실행 기록을 읽고, 앱 화면의 사용자 수와 오류 목록만 앱 이벤트 원본과 날짜별 설치에서 셉니다. 서버 지표는 모든 요청을 그대로 모아 두고, 조회할 때 `scope=app`(기본)이면 관리자 API·앱 지표 전송·운영 API·없는 주소를 빼고 앱 API만 셉니다. 무엇을 뺄지는 `server-metrics`의 분류 규칙 한 곳에서 정합니다.
+관리자 웹은 로그인해서 받은 토큰을 붙여 `/admin/*`을 부릅니다. 조회 API는 집계 테이블과 스크랩 실행 기록을 읽고, 앱 화면의 사용자 수와 오류 목록, 사용자 목록과 한 사용자(설치)의 기록만 앱 이벤트 원본과 날짜별 설치에서 읽습니다. 한 사용자의 기록은 최근 90일 원본을 최신순으로 100개씩 끊어 돌려주고, 오류에서 열면 그 오류가 있는 자리부터 줍니다. 서버 지표는 모든 요청을 그대로 모아 두고, 조회할 때 `scope=app`(기본)이면 관리자 API·앱 지표 전송·운영 API·없는 주소를 빼고 앱 API만 셉니다. 무엇을 뺄지는 `server-metrics`의 분류 규칙 한 곳에서 정합니다.
 
 ```mermaid
 sequenceDiagram
@@ -218,7 +218,7 @@ sequenceDiagram
   SM->>DB: request_metrics, server_error_logs
   M->>SH: 소스별 실행 수·실패·소요 시간
   SH->>DB: scrape_source_health
-  M->>AP: /admin/app/* 순위·추이·사용자 수·오류
+  M->>AP: /admin/app/* 순위·추이·사용자 수·오류<br/>사용자 목록·한 사용자의 기록(installs)
   AP->>DB: app_event_metrics, app_daily_installs, app_events
   M->>DBM: 쿼리별 호출·실행 시간 (GET /admin/db/*)
   DBM->>DB: db_query_metrics, db_queries

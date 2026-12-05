@@ -1,4 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   buildPaginatedResult,
   PaginatedResult,
@@ -8,9 +13,11 @@ import {
   APP_METRICS_REPOSITORY,
   AppInterval,
   AppMetricFilter,
+  AppInstallProfile,
   AppMetricRange,
   AppStoredEvent,
 } from '../domain/repositories/app-metrics.repository';
+import { APP_EVENT_RETENTION_DAYS } from './app-metrics.retention';
 import type { AppMetricsRepository } from '../domain/repositories/app-metrics.repository';
 
 export interface AppErrorItem {
@@ -18,6 +25,7 @@ export interface AppErrorItem {
   occurredAt: string;
   name: string;
   route: string | null;
+  installId: string | null;
   appVersion: string | null;
   platform: string | null;
   osVersion: string | null;
@@ -32,8 +40,62 @@ export interface AppStartPoint {
   newInstallCount: number;
 }
 
+/** 기간과 상관없는 한 설치의 값. 목록과 기록 창 요약이 같은 값을 쓴다. */
+interface AppInstallBase {
+  installId: string;
+  firstSeenDate: string;
+  lastUsedAt: string | null;
+  lastUsedDate: string;
+  appVersion: string;
+  platform: string;
+  osVersion: string | null;
+}
+
+export interface AppInstallItem extends AppInstallBase {
+  activeDays: number;
+}
+
+export interface AppInstallSummary extends AppInstallBase {
+  activeDays: number;
+  sessionCount: number;
+  errorCount: number;
+}
+
+export interface AppInstallEventItem {
+  id: number;
+  occurredAt: string;
+  type: string;
+  name: string;
+  route: string | null;
+  previousRoute: string | null;
+  message: string | null;
+  params: Record<string, unknown> | null;
+  sessionId: string | null;
+  appVersion: string | null;
+  platform: string | null;
+  osVersion: string | null;
+}
+
+export interface AppInstallEventPage {
+  installId: string;
+  items: AppInstallEventItem[];
+  hasOlder: boolean;
+  hasNewer: boolean;
+  /** around로 찾은 기록의 id. around가 없거나 찾지 못했으면 null. */
+  anchorId: number | null;
+}
+
+/** 기록 창 커서. 하나만 준다. 모두 원본 기록 id. */
+export interface AppInstallEventCursor {
+  before?: number;
+  after?: number;
+  around?: number;
+}
+
 const DEFAULT_ACTION_SERIES = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** around로 열 때 그 기록 위에 함께 보일 더 새 기록 수. */
+const AROUND_NEWER = 10;
 
 function errorMessage(params: Record<string, unknown> | null): string | null {
   const message = params?.message;
@@ -46,12 +108,50 @@ function toErrorItem(row: AppStoredEvent): AppErrorItem {
     occurredAt: row.occurredAt.toISOString(),
     name: row.name,
     route: row.route,
+    installId: row.installId,
     appVersion: row.appVersion,
     platform: row.platform,
     osVersion: row.osVersion,
     message: errorMessage(row.params),
     params: row.params,
   };
+}
+
+function toInstallEventItem(row: AppStoredEvent): AppInstallEventItem {
+  return {
+    id: row.id,
+    occurredAt: row.occurredAt.toISOString(),
+    type: row.eventType,
+    name: row.name,
+    route: row.route,
+    previousRoute: row.previousRoute,
+    message: row.eventType === 'error' ? errorMessage(row.params) : null,
+    params: row.params,
+    sessionId: row.sessionId,
+    appVersion: row.appVersion,
+    platform: row.platform,
+    osVersion: row.osVersion,
+  };
+}
+
+function toInstallBase(profile: AppInstallProfile): AppInstallBase {
+  const lastRawDay = profile.lastUsedAt ? kstDay(profile.lastUsedAt) : null;
+  const days = [profile.lastSeenDay, lastRawDay, profile.firstSeenDay].filter(
+    (d): d is string => d !== null,
+  );
+  return {
+    installId: profile.installId,
+    firstSeenDate: profile.firstSeenDay,
+    lastUsedAt: profile.lastUsedAt ? profile.lastUsedAt.toISOString() : null,
+    lastUsedDate: days.reduce((a, b) => (a > b ? a : b)),
+    appVersion: profile.appVersion,
+    platform: profile.platform,
+    osVersion: profile.osVersion,
+  };
+}
+
+function retentionStart(now: Date): Date {
+  return new Date(now.getTime() - APP_EVENT_RETENTION_DAYS * DAY_MS);
 }
 
 function rangeJson(range: AppMetricRange) {
@@ -312,6 +412,153 @@ export class AppMetricsService {
       yesterdayUserCount: usersOn(yesterday),
       errorCount: errors.reduce((sum, r) => sum + r.count, 0),
     };
+  }
+
+  /** 사용자 목록. 줄은 기간·필터 안의 사용자(starts의 totals.userCount와 같은 수), 값과 순서는 기간과 상관없는 전체 기준. */
+  async installs(
+    range: AppMetricRange,
+    filter: AppMetricFilter,
+    page: number,
+    limit: number,
+  ): Promise<PaginatedResult<AppInstallItem>> {
+    const [rows, total] = await this.repository.findInstalls(
+      range,
+      filter,
+      (page - 1) * limit,
+      limit,
+    );
+    const profiles = new Map(
+      (await this.repository.installProfiles(rows.map((r) => r.installId))).map(
+        (p) => [p.installId, p],
+      ),
+    );
+    const items: AppInstallItem[] = [];
+    for (const row of rows) {
+      const profile = profiles.get(row.installId);
+      if (profile) {
+        items.push({ ...toInstallBase(profile), activeDays: row.activeDays });
+      }
+    }
+    return buildPaginatedResult(items, total, page, limit);
+  }
+
+  /** 기록 창 요약. 실행 수와 오류 수는 최근 90일. */
+  async install(
+    installId: string,
+    now: Date = new Date(),
+  ): Promise<AppInstallSummary> {
+    const [[profile], activity] = await Promise.all([
+      this.repository.installProfiles([installId]),
+      this.repository.installActivity(installId, retentionStart(now)),
+    ]);
+    if (!profile) throw new NotFoundException('install not found');
+    return {
+      ...toInstallBase(profile),
+      activeDays: profile.dayCount,
+      ...activity,
+    };
+  }
+
+  /**
+   * 기록 창의 원본 기록(최근 90일, 최신순). 커서가 없으면 최신 limit개,
+   * before/after는 그 기록보다 오래된/새 것, around는 그 기록이 있는 자리.
+   */
+  async installEvents(
+    installId: string,
+    cursor: AppInstallEventCursor,
+    limit: number,
+    now: Date = new Date(),
+  ): Promise<AppInstallEventPage> {
+    const since = retentionStart(now);
+    const base = { installId, since };
+    const page = (
+      rows: AppStoredEvent[],
+      hasOlder: boolean,
+      hasNewer: boolean,
+      anchorId: number | null = null,
+    ): AppInstallEventPage => ({
+      installId,
+      items: rows.map(toInstallEventItem),
+      hasOlder,
+      hasNewer,
+      anchorId,
+    });
+
+    if (cursor.before !== undefined) {
+      const position = await this.repository.findInstallEvent(
+        installId,
+        cursor.before,
+        since,
+      );
+      // 가장 오래된 기록이 그사이 90일 보관에서 지워졌으면 더 오래된 기록도 없다.
+      if (!position) return page([], false, true);
+      const rows = await this.repository.findInstallEvents({
+        ...base,
+        direction: 'older',
+        position,
+        take: limit + 1,
+      });
+      return page(rows.slice(0, limit), rows.length > limit, true);
+    }
+
+    if (cursor.after !== undefined) {
+      const position = await this.repository.findInstallEvent(
+        installId,
+        cursor.after,
+        since,
+      );
+      if (!position) {
+        throw new BadRequestException(`event ${cursor.after} not found`);
+      }
+      const rows = await this.repository.findInstallEvents({
+        ...base,
+        direction: 'newer',
+        position,
+        take: limit + 1,
+      });
+      return page(rows.slice(0, limit).reverse(), true, rows.length > limit);
+    }
+
+    const latest = await this.repository.findInstallEvents({
+      ...base,
+      direction: 'older',
+      take: limit + 1,
+    });
+    const first = page(latest.slice(0, limit), latest.length > limit, false);
+    if (cursor.around === undefined) return first;
+    if (first.items.some((item) => item.id === cursor.around)) {
+      return { ...first, anchorId: cursor.around };
+    }
+    const anchor = await this.repository.findInstallEvent(
+      installId,
+      cursor.around,
+      since,
+    );
+    if (!anchor) return first;
+
+    const newerTake = Math.min(AROUND_NEWER, limit - 1);
+    const olderTake = limit - 1 - newerTake;
+    const [newer, older] = await Promise.all([
+      this.repository.findInstallEvents({
+        ...base,
+        direction: 'newer',
+        position: anchor,
+        take: newerTake,
+      }),
+      this.repository.findInstallEvents({
+        ...base,
+        direction: 'older',
+        position: anchor,
+        take: olderTake + 1,
+      }),
+    ]);
+    // 최신 limit개 밖이므로 위로 limit개보다 많은 새 기록이 있다.
+    return page(
+      [...newer.reverse(), anchor, ...older.slice(0, olderTake)],
+      older.length > olderTake,
+      true,
+      anchor.id,
+    );
   }
 
   async recentErrors(range: AppMetricRange, take: number) {
