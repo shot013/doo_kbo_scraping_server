@@ -1,16 +1,25 @@
 main() {
+  # 읽기 전용 GET만. 공개 저장소 로그라 설치 id와 기록 내용은 출력하지 않는다.
   cd ~/doo_kbo_scraping_server
-  docker compose -f docker-compose.prod.yml exec -T -e PGOPTIONS='-c pg_stat_statements.track=none' postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
-SELECT now() AT TIME ZONE 'Asia/Seoul' AS now_kst;
-SELECT count(*) AS events, count(DISTINCT install_id) AS installs, count(*) FILTER (WHERE install_id IS NULL) AS no_install, min(occurred_at) AS first_at, max(occurred_at) AS last_at FROM app_events;
-SELECT (occurred_at AT TIME ZONE 'Asia/Seoul')::date AS kst_day, count(*) AS events, count(DISTINCT install_id) AS installs FROM app_events GROUP BY 1 ORDER BY 1 DESC LIMIT 14;
-SELECT install_id, count(*) AS n FROM app_events WHERE install_id IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 5;
-SELECT count(*) AS rows, count(DISTINCT install_id) AS installs, min(day), max(day) FROM app_daily_installs;
-SELECT relname, n_live_tup, seq_scan, idx_scan, pg_size_pretty(pg_total_relation_size(relid)) AS total FROM pg_stat_user_tables WHERE relname IN ('app_events','app_daily_installs','app_event_metrics');
-SELECT indexname, indexdef FROM pg_indexes WHERE tablename IN ('app_events','app_daily_installs');
-EXPLAIN (ANALYZE, BUFFERS) SELECT id FROM app_events WHERE install_id = (SELECT install_id FROM app_events WHERE install_id IS NOT NULL GROUP BY 1 ORDER BY count(*) DESC LIMIT 1) AND occurred_at >= now() - interval '90 days' ORDER BY occurred_at DESC, id DESC LIMIT 101;
-EXPLAIN (ANALYZE, BUFFERS) SELECT install_id, max(occurred_at) FROM app_events WHERE install_id IS NOT NULL GROUP BY 1;
-SQL
-  free -m
+  KEY=$(grep '^ADMIN_API_KEY=' .env | cut -d= -f2- | tr -d "'")
+  B=http://localhost:3651
+  FROM=$(date -u -d '-30 days' +%FT%TZ)
+  for u in /admin/app/installs /admin/app/installs/00000000-0000-4000-8000-000000000000 /admin/app/installs/00000000-0000-4000-8000-000000000000/events; do
+    echo "no token $u -> $(curl -s -o /dev/null -w '%{http_code}' $B$u)"
+  done
+  L=$(curl -s -H "X-Admin-Key: $KEY" "$B/admin/app/installs?from=$FROM&limit=100")
+  echo "installs total: $(echo "$L" | grep -o '"total":[0-9]*')"
+  S=$(curl -s -H "X-Admin-Key: $KEY" "$B/admin/app/starts?from=$FROM")
+  echo "starts userCount: $(echo "$S" | grep -o '"userCount":[0-9]*' | head -1)"
+  ID=$(echo "$L" | grep -o '"installId":"[0-9a-f-]*"' | head -1 | cut -d'"' -f4)
+  LU=$(echo "$L" | grep -o '"lastUsedAt":"[^"]*"' | head -1)
+  SUM=$(curl -s -w '\n%{http_code}' -H "X-Admin-Key: $KEY" "$B/admin/app/installs/$ID")
+  echo "summary status: $(echo "$SUM" | tail -1), same lastUsedAt as list: $(echo "$SUM" | grep -qF "$LU" && echo yes || echo no), keys: $(echo "$SUM" | head -1 | grep -o '"[a-zA-Z]*":' | tr -d '":' | tr '\n' ' ')"
+  EV=$(curl -s -w '\n%{http_code}' -H "X-Admin-Key: $KEY" "$B/admin/app/installs/$ID/events")
+  echo "events status: $(echo "$EV" | tail -1), items: $(echo "$EV" | head -1 | grep -o '"occurredAt"' | wc -l), $(echo "$EV" | head -1 | grep -o '"has[A-Za-z]*":[a-z]*' | tr '\n' ' ')"
+  E=$(curl -s -H "X-Admin-Key: $KEY" "$B/admin/app/errors?from=$FROM&limit=5")
+  echo "errors with installId: $(echo "$E" | grep -o '"installId":"' | wc -l) of $(echo "$E" | grep -o '"occurredAt"' | wc -l)"
+  echo "bad id -> $(curl -s -o /dev/null -w '%{http_code}' -H "X-Admin-Key: $KEY" $B/admin/app/installs/xyz)"
+  docker compose -f docker-compose.prod.yml logs --since 15m --no-color app | grep -ciE ' error |exception' || true
 }
 main </dev/null
