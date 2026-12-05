@@ -79,6 +79,44 @@ export function parseAdminLimit(limit: string | undefined): number {
   return parseAdminPage(undefined, limit).limit;
 }
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** 설치 id. 저장할 때처럼 소문자로 맞춘다. */
+export function parseInstallId(value: string): string {
+  if (UUID_PATTERN.test(value)) return value.toLowerCase();
+  throw new BadRequestException('installId must be a UUID');
+}
+
+export const INSTALL_EVENTS_LIMIT = 100;
+
+/** 기록 창 조회. 커서(before, after, around)는 원본 기록 id이고 하나만 받는다. limit 기본·최대 100. */
+export function parseInstallEventsQuery(
+  q: Record<string, string | undefined>,
+): {
+  cursor: { before?: number; after?: number; around?: number };
+  limit: number;
+} {
+  const id = (name: string, value: string | undefined) => {
+    if (value === undefined || value === '') return undefined;
+    if (/^\d{1,15}$/.test(value) && Number(value) > 0) return Number(value);
+    throw new BadRequestException(`${name} must be a positive integer`);
+  };
+  const cursor = {
+    before: id('before', q.before),
+    after: id('after', q.after),
+    around: id('around', q.around),
+  };
+  const given = Object.values(cursor).filter((v) => v !== undefined).length;
+  if (given > 1) {
+    throw new BadRequestException(
+      'only one of before, after, around can be given',
+    );
+  }
+  const limit = id('limit', q.limit) ?? INSTALL_EVENTS_LIMIT;
+  return { cursor, limit: Math.min(limit, INSTALL_EVENTS_LIMIT) };
+}
+
 const DB_SORT_KEYS: readonly DbQuerySortBy[] = [
   'totalMs',
   'calls',

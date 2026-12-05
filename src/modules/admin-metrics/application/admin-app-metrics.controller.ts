@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Controller,
   Get,
+  Param,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -11,6 +12,8 @@ import {
   parseAdminInterval,
   parseAdminPage,
   parseAdminRange,
+  parseInstallEventsQuery,
+  parseInstallId,
 } from './admin-query';
 
 type Q = Record<string, string | undefined>;
@@ -22,7 +25,7 @@ function filterOf(q: Q) {
   };
 }
 
-/** 앱 지표 조회(3단계). 모든 API가 선택 필터 appVersion, platform을 받는다. */
+/** 앱 지표 조회(3단계). 한 사용자(installs/:installId) 조회를 빼고 모든 API가 선택 필터 appVersion, platform을 받는다. */
 @Controller('admin/app')
 @UseGuards(AdminAuthGuard)
 export class AdminAppMetricsController {
@@ -104,6 +107,35 @@ export class AdminAppMetricsController {
       parseAdminRange(q.from, q.to),
       { ...filterOf(q), name: q.name || undefined },
       page,
+      limit,
+    );
+  }
+
+  /** 사용자 목록. 기간·필터 안의 사용자를 기간과 상관없는 마지막 사용이 늦은 순으로. */
+  @Get('installs')
+  installs(@Query() q: Q) {
+    const { page, limit } = parseAdminPage(q.page, q.limit);
+    return this.appMetrics.installs(
+      parseAdminRange(q.from, q.to),
+      filterOf(q),
+      page,
+      limit,
+    );
+  }
+
+  /** 사용자 기록 창 요약. 조회 기간·필터를 받지 않는다. */
+  @Get('installs/:installId')
+  install(@Param('installId') installId: string) {
+    return this.appMetrics.install(parseInstallId(installId));
+  }
+
+  /** 사용자 기록 창의 기록(최근 90일, 최신순, 100개씩). */
+  @Get('installs/:installId/events')
+  installEvents(@Param('installId') installId: string, @Query() q: Q) {
+    const { cursor, limit } = parseInstallEventsQuery(q);
+    return this.appMetrics.installEvents(
+      parseInstallId(installId),
+      cursor,
       limit,
     );
   }
