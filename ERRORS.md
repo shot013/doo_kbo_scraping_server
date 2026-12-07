@@ -48,9 +48,9 @@
 
 **증상**: `naver-box-score`/`naver-play-by-play`가 `The operation was aborted due to timeout`으로 실패하고, `/scrape/games`의 네이버 보정도 warn만 남기고 건너뛴다. 같은 주소가 브라우저에서는 200이다. curl로 보면 TLS 연결은 바로 끝나는데 응답이 오지 않는다(EC2에서 `Connection reset by peer`로 보인 날도 있었다).
 
-**원인**: 네이버가 브라우저가 아닌 클라이언트의 요청에 응답하지 않는다. `Referer`/`Origin`/`sec-ch-ua` 등 브라우저의 요청 헤더를 전부 붙여도, HTTP/2로 보내도 같았다. 헤드리스 Chromium도 User-Agent에 `HeadlessChrome`이 있으면 `ERR_CONNECTION_RESET`으로 끊긴다. 문자중계(`/relay`)는 브라우저에서도 주소를 직접 열면 응답이 없고, 네이버 페이지 안의 `fetch`로만 응답한다.
+**원인**: 네이버 스포츠 API가 `fetch`나 curl 같은 일반 HTTP 클라이언트의 요청에는 응답하지 않고, 브라우저에서 보낸 요청에만 응답한다. 요청 헤더나 HTTP 버전을 바꿔도 같았다. 문자중계(`/relay`)는 주소를 직접 열면 응답이 없고 네이버 페이지 안에서 보낸 요청에만 응답한다.
 
-**해결**: `scrapers/naver-browser.client.ts`의 `NaverBrowserClient`가 헤드리스 Chromium으로 `m.sports.naver.com/robots.txt`를 연 뒤 그 페이지 안에서 `fetch`로 호출한다. User-Agent의 `HeadlessChrome`은 `Chrome`으로 바꾼다. Docker 이미지에 Chromium을 넣고 `CHROMIUM_PATH`로 경로를 넘긴다.
+**해결**: `scrapers/naver-browser.client.ts`의 `NaverBrowserClient`가 헤드리스 Chromium으로 네이버 페이지를 연 뒤 그 페이지 안에서 호출한다(브라우저 설정은 파일 주석 참고). Docker 이미지에 Chromium을 넣고 `CHROMIUM_PATH`로 경로를 넘긴다.
 
 **재발 방지**: 다시 실패하면 (1) 브라우저에서 같은 주소가 200인지, (2) 앱 컨테이너에서 `chromium --version`이 실행되는지, (3) `.env`에 빈 `CHROMIUM_PATH=`가 있어 이미지 설정을 덮어쓰지 않는지 순서로 확인한다. curl이나 `fetch`로는 로컬과 EC2 모두 응답이 없으므로 확인 수단으로 쓰지 않는다.
 
