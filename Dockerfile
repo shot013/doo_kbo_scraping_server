@@ -11,7 +11,7 @@ FROM node:20-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
-# 네이버 스포츠 API는 브라우저가 아닌 클라이언트에 응답하지 않아 헤드리스 Chromium으로
+# 네이버 스포츠 API는 브라우저에서 보낸 요청에만 응답해 헤드리스 Chromium으로
 # 호출한다 (src/modules/scrape/infrastructure/scrapers/naver-browser.client.ts).
 RUN apt-get update \
   && apt-get install -y --no-install-recommends chromium \
