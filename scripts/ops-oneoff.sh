@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-off read-only (KAN-163): 2026 시즌 기록 느린 수집(요청마다 2분) 진행 확인. 바꾸는 것 없음.
+# One-off read-only (KAN-163): 2026 시즌 기록 느린 수집(요청마다 2분) 진행 확인. 바꾸는 것 없음. (17:05Z)
 main() {
   cd ~/doo_kbo_scraping_server
   echo "now: $(date -u +%FT%TZ)"
