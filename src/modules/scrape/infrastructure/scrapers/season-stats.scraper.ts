@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import * as cheerio from 'cheerio';
 import { parseInningsPitched } from '../../../../common/kbo/innings';
 import { KBO_TEAMS, resolveKboTeam } from '../../../../common/kbo/kbo-team';
-import { assertPageSeason } from './kbo-page-season';
+import { assertPageSeason, selectedSeason } from './kbo-page-season';
 import { SCRAPE_REQUEST_TIMEOUT_MS } from './scrape-request';
 
 export const SEASON_HITTER_SOURCE_URL =
@@ -192,8 +192,8 @@ export class SeasonStatsScraper {
 
   /**
    * 페이지를 한 번 GET해 ASP.NET 폼 상태를 받고, 그 상태로 팀마다 팀 필터를 postback한다.
-   * 시즌은 KBO 기본 선택값을 그대로 쓰고(다르면 `assertPageSeason`이 막는다), 시리즈는
-   * 정규시즌으로 고른다. 둘째 쪽부터는 바로 앞 응답의 폼 상태로 쪽 번호를 postback한다.
+   * 시즌이 KBO 기본 선택값과 다르면 시즌 드롭다운을 먼저 postback하고, 응답마다 시즌을
+   * `assertPageSeason`으로 확인한다. 시리즈는 정규시즌으로 고른다. 둘째 쪽부터는 바로 앞 응답의 폼 상태로 쪽 번호를 postback한다.
    */
   private async scrapeAllTeams<T>(
     url: string,
@@ -205,7 +205,20 @@ export class SeasonStatsScraper {
     // 앞 페이지(또는 앞의 타자 수집)의 마지막 요청과도 1초를 띄운다.
     await delay(REQUEST_DELAY_MS);
     const first = await this.openForm(url, kind);
-    const $start = first.$;
+    let $start = first.$;
+    // 지난 시즌(백필)은 시즌 드롭다운을 먼저 postback해 그 시즌의 폼 상태를 받는다.
+    if (selectedSeason($start, SEASON_STATS_SEASON_SELECT_ID) !== seasonYear) {
+      await delay(REQUEST_DELAY_MS);
+      $start = await this.postback(
+        url,
+        buildPostbackForm($start, `${FORM_PREFIX}ddlSeason$ddlSeason`, {
+          [`${FORM_PREFIX}ddlSeason$ddlSeason`]: String(seasonYear),
+        }),
+        first.cookie,
+        seasonYear,
+        kind,
+      );
+    }
 
     for (const team of KBO_TEAMS) {
       await delay(REQUEST_DELAY_MS);

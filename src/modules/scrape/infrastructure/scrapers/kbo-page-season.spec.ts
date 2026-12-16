@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { assertPageSeason } from './kbo-page-season';
+import { assertPageSeason, selectedSeason } from './kbo-page-season';
 import { SEASON_STATS_SEASON_SELECT_ID } from './season-stats.scraper';
 import { STANDINGS_SEASON_SELECT_ID } from './standings.scraper';
 
@@ -35,6 +35,11 @@ describe.each(PAGES)('assertPageSeason: %s', (_, file, selectId) => {
     expect(() =>
       assertPageSeason(fixture(file), selectId, 2026, 'p'),
     ).not.toThrow();
+  });
+
+  it('선택된 시즌을 읽는다', () => {
+    expect(selectedSeason(fixture(file), selectId)).toBe(2026);
+    expect(selectedSeason(fixture(file), 'missing')).toBeNull();
   });
 
   it('새해 첫날 2027을 요청했는데 페이지가 2026이면 저장하지 않도록 던진다', () => {
