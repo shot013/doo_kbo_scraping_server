@@ -63,7 +63,7 @@ function setup(options: {
   answer?: string | Error;
   queryConfigured?: boolean;
   seasons?: number[] | Error;
-  limits?: boolean;
+  limits?: { install?: number; global?: number };
 }) {
   const completed: QuestionLogResult[] = [];
   const create = jest.fn().mockResolvedValue('answer-1');
@@ -126,14 +126,10 @@ function setup(options: {
     writer,
     query,
     cache,
-    new ConfigService(
-      options.limits
-        ? {
-            [INSTALL_DAILY_LIMIT_KEY]: String(INSTALL_DAILY_LIMIT),
-            [GLOBAL_DAILY_LIMIT_KEY]: String(GLOBAL_DAILY_LIMIT),
-          }
-        : {},
-    ),
+    new ConfigService({
+      [INSTALL_DAILY_LIMIT_KEY]: String(options.limits?.install ?? 0),
+      [GLOBAL_DAILY_LIMIT_KEY]: String(options.limits?.global ?? 0),
+    }),
   );
   return { service, log, create, run, write, completed };
 }
@@ -182,11 +178,24 @@ describe('AskRecordService', () => {
     expect(log.countSince.mock.calls).toHaveLength(0);
   });
 
+  it('counts only everyone when just the global limit is set', async () => {
+    const { service, log } = setup({
+      models: [model('haiku', 'OUT_OF_SCOPE')],
+      counts: { install: 1000, global: 0 },
+      limits: { global: GLOBAL_DAILY_LIMIT },
+    });
+    await expect(service.ask(INSTALL, '질문', NOW)).resolves.toMatchObject({
+      kind: 'answer',
+    });
+    expect(log.countSince.mock.calls).toHaveLength(1);
+    expect(log.countSince.mock.calls[0][1]).toBeUndefined();
+  });
+
   it('limits an install after 20 questions today (KST)', async () => {
     const { service, log, create } = setup({
       models: [model('haiku', 'x')],
       counts: { install: INSTALL_DAILY_LIMIT, global: 0 },
-      limits: true,
+      limits: { install: INSTALL_DAILY_LIMIT, global: GLOBAL_DAILY_LIMIT },
     });
     await expect(service.ask(INSTALL, '질문', NOW)).resolves.toEqual({
       kind: 'limited',
@@ -203,7 +212,7 @@ describe('AskRecordService', () => {
     const { service } = setup({
       models: [model('haiku', 'x')],
       counts: { install: 0, global: GLOBAL_DAILY_LIMIT },
-      limits: true,
+      limits: { install: INSTALL_DAILY_LIMIT, global: GLOBAL_DAILY_LIMIT },
     });
     await expect(service.ask(INSTALL, '질문', NOW)).resolves.toMatchObject({
       kind: 'limited',
