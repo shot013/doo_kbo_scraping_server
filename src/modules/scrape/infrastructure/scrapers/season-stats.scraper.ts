@@ -202,6 +202,8 @@ export class SeasonStatsScraper {
     parse: RowParser<T>,
   ): Promise<T[]> {
     const rows: T[] = [];
+    // 앞 페이지(또는 앞의 타자 수집)의 마지막 요청과도 1초를 띄운다.
+    await delay(REQUEST_DELAY_MS);
     const first = await this.openForm(url, kind);
     const $start = first.$;
 
@@ -267,6 +269,8 @@ export class SeasonStatsScraper {
     kind: string,
   ): void {
     for (const cells of readTableCells($)) {
+      // 선수가 없는 팀은 "기록이 없습니다" 같은 한 칸짜리 줄이 올 수 있어 조용히 넘긴다.
+      if (cells.length <= 1) continue;
       try {
         rows.push(parse(cells));
       } catch (error) {
