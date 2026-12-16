@@ -1,119 +1,20 @@
 #!/usr/bin/env bash
-# One-off read-only (KAN-163): KBO record page structure (Basic2, Runner, pager) and completeness of the 5 ask-record tables.
+# One-off read-only (KAN-163): dry run of the new season stats scraper inside the app container (prints, saves nothing),
+# plus today's season-stats failure message and stale rows.
 main() {
   cd ~/doo_kbo_scraping_server
   echo '##### DB'
   docker compose -f docker-compose.prod.yml exec -T -e PGOPTIONS='-c pg_stat_statements.track=none' postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
-SELECT 'batting' AS t, season_year, count(*) AS n, count(DISTINCT team_code) AS teams, max(games) AS max_g, sum(qualified::int) AS qualified, max(updated_at) AT TIME ZONE 'Asia/Seoul' AS last_kst FROM season_batting_stats GROUP BY 2
-UNION ALL SELECT 'pitching', season_year, count(*), count(DISTINCT team_code), max(games), sum(qualified::int), max(updated_at) AT TIME ZONE 'Asia/Seoul' FROM season_pitching_stats GROUP BY 2 ORDER BY 1,2;
-SELECT team_code, count(*) AS n, max(games) AS max_g, sum(plate_appearances) AS pa FROM season_batting_stats WHERE season_year=2026 GROUP BY 1 ORDER BY 1;
-SELECT team_code, count(*) AS n, max(games) AS max_g FROM season_pitching_stats WHERE season_year=2026 GROUP BY 1 ORDER BY 1;
-SELECT team_code, player_name, games, plate_appearances, hits, home_runs, batting_average FROM season_batting_stats WHERE season_year=2026 ORDER BY home_runs DESC, hits DESC LIMIT 8;
-SELECT season_year, count(*) AS n, max(games_played) AS max_gp, max(updated_at) AT TIME ZONE 'Asia/Seoul' AS last_kst FROM standings GROUP BY 1 ORDER BY 1;
-SELECT season_year, series, status, count(*) FROM games GROUP BY 1,2,3 ORDER BY 1,2,3;
-SELECT count(*) AS players, count(DISTINCT team_code) AS teams, count(position) AS pos, count(back_number) AS back_no, count(birth_date) AS birth FROM players;
-SELECT source_name, status, count(*), max(scraped_at) AT TIME ZONE 'Asia/Seoul' AS last_kst, max(items_scraped) AS max_items FROM scrape_source_health WHERE source_name LIKE 'kbo-season%' AND scraped_at > now() - interval '30 days' GROUP BY 1,2;
+SELECT scraped_at AT TIME ZONE 'Asia/Seoul' AS kst, status, duration_ms, items_scraped, left(error_message, 400) AS error FROM scrape_source_health WHERE source_name = 'kbo-season-stats' ORDER BY scraped_at DESC LIMIT 4;
+SELECT 'batting' AS t, team_code, count(*) FILTER (WHERE updated_at < now() - interval '3 days') AS stale, count(*) AS n FROM season_batting_stats WHERE season_year = 2026 GROUP BY 2
+UNION ALL SELECT 'pitching', team_code, count(*) FILTER (WHERE updated_at < now() - interval '3 days'), count(*) FROM season_pitching_stats WHERE season_year = 2026 GROUP BY 2 ORDER BY 1, 2;
+SELECT team_code, player_name, games, plate_appearances, updated_at AT TIME ZONE 'Asia/Seoul' AS updated_kst FROM season_batting_stats WHERE season_year = 2026 AND updated_at < now() - interval '3 days' ORDER BY team_code LIMIT 20;
+SELECT team_code, player_name, games, plate_appearances, hits, home_runs, batting_average FROM season_batting_stats WHERE season_year = 2026 AND player_name IN ('구자욱','레이예스','오스틴','김도영','황성빈','박해민','함창건') ORDER BY 1, 2;
 SQL
-  echo '##### KBO pages'
-  JS=$(cat <<'JSEOF'
-// KAN-163 read-only probe: KBO record page structure (GET + team-filter postback + page 2).
-const cheerio = require('cheerio');
-const zlib = require('zlib');
-const P = 'ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$';
-const I = 'cphContents_cphContents_cphContents_';
-const UA = 'Mozilla/5.0';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const BASE = 'https://www.koreabaseball.com/Record/Player/';
-const PAGES = ['HitterBasic/Basic1.aspx', 'HitterBasic/Basic2.aspx', 'Runner/Basic.aspx'];
-const TEAM = process.env.TEAM || 'LG';
-
-function describe(tag, $, dump) {
-  console.log(`--- ${tag}`);
-  $('select').each((_, s) => {
-    const id = $(s).attr('id') || '';
-    if (!/ddl(Season|Series|Team|Pos|Situation)/.test(id)) return;
-    const opts = $(s).find('option').toArray().map((o) => `${$(o).attr('value')}=${$(o).text().trim()}${$(o).attr('selected') !== undefined ? '*' : ''}`);
-    console.log(`select ${id.replace(I, '')}: ${opts.slice(0, 30).join(' | ')}`);
-  });
-  ['hfPage', 'hfOrderByCol', 'hfOrderBy'].forEach((h) => console.log(`${h}=${$(`#${I}${h}`).val()}`));
-  const t = $('table.tData01').first();
-  console.log('thead:', t.find('thead th').toArray().map((th) => $(th).text().trim() + (($(th).find('a').attr('href') || '').match(/sort\('([^']+)'/) ? `(${RegExp.$1})` : '')).join(' | '));
-  const rows = t.find('tbody tr').toArray();
-  console.log('rows:', rows.length);
-  const cells = (r) => $(r).find('td').toArray().map((c) => $(c).text().trim()).join(' | ');
-  rows.slice(0, 2).forEach((r) => console.log('  ', cells(r)));
-  if (rows.length > 2) console.log('  last:', cells(rows[rows.length - 1]));
-  const pager = $('.paging').first();
-  console.log('pager:', (pager.html() || '(none)').replace(/\s+/g, ' ').slice(0, 1500));
-  if (dump) {
-    const gz = zlib.gzipSync(Buffer.from($.html())).toString('base64');
-    console.log(`FIXTURE_BEGIN ${dump}`);
-    for (let i = 0; i < gz.length; i += 200) console.log(gz.slice(i, i + 200));
-    console.log(`FIXTURE_END ${dump}`);
-  }
-}
-
-function formOf($, overrides) {
-  const form = new URLSearchParams();
-  $('input[type=hidden]').each((_, el) => {
-    const n = $(el).attr('name');
-    if (n) form.set(n, $(el).val() || '');
-  });
-  $('select').each((_, s) => {
-    const n = $(s).attr('name');
-    if (n) form.set(n, $(s).find('option[selected]').attr('value') ?? $(s).find('option').first().attr('value') ?? '');
-  });
-  for (const [k, v] of Object.entries(overrides)) form.set(k, v);
-  return form;
-}
-
-async function get(url) {
-  const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
-  return { res, $: cheerio.load(await res.text()), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
-}
-async function post(url, form, cookie) {
-  const res = await fetch(url, {
-    method: 'POST', signal: AbortSignal.timeout(20000),
-    headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded', Referer: url, ...(cookie ? { Cookie: cookie } : {}) },
-    body: form.toString(),
-  });
-  return cheerio.load(await res.text());
-}
-
-(async () => {
-  for (const page of PAGES) {
-    const url = BASE + page;
-    const slug = page.replace(/[/.]/g, '-').toLowerCase();
-    console.log(`##### ${url}`);
-    try {
-      const g = await get(url);
-      console.log('GET status', g.res.status);
-      describe('GET default', g.$, null);
-      await sleep(2000);
-      // team filter postback, regular season (series 0)
-      const f1 = formOf(g.$, {
-        __EVENTTARGET: `${P}ddlTeam$ddlTeam`, __EVENTARGUMENT: '',
-        [`${P}ddlSeries$ddlSeries`]: '0', [`${P}ddlTeam$ddlTeam`]: TEAM,
-      });
-      const $1 = await post(url, f1, g.cookie);
-      describe(`POST team=${TEAM} series=0`, $1, `${slug}-team-${TEAM}-p1`);
-      await sleep(2000);
-      // page 2 via pager postback target found in the response
-      const hrefs = $1('.paging a').toArray().map((a) => ($1(a).attr('href') || '')).join(' ');
-      const m = hrefs.match(/__doPostBack\('([^']*btnNo2[^']*)'/);
-      if (!m) { console.log('no page-2 target'); continue; }
-      const f2 = formOf($1, { __EVENTTARGET: m[1], __EVENTARGUMENT: '' });
-      const $2 = await post(url, f2, g.cookie);
-      describe(`POST team=${TEAM} page 2 (${m[1]})`, $2, `${slug}-team-${TEAM}-p2`);
-      await sleep(2000);
-    } catch (e) {
-      console.log('ERROR', e && e.message);
-    }
-  }
-  console.log('##### done');
-})();
-JSEOF
-)
-  docker compose -f docker-compose.prod.yml exec -T -e TEAM=LG app node -e "$JS"
+  echo '##### app logs (season stats, 3 days)'
+  docker compose -f docker-compose.prod.yml logs --since 72h --no-color app | grep -i 'season' | tail -15
+  echo '##### dry run'
+  docker compose -f docker-compose.prod.yml exec -T -e B64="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" -e DRV="Ly8gS0FOLTE2MyBkcnkgcnVuOiBuZXcgc2Vhc29uIHN0YXRzIHNjcmFwZXIgYWdhaW5zdCBLQk8sIHByaW50cyByZXN1bHRzLCB3cml0ZXMgbm90aGluZy4KY29uc3QgeyBTZWFzb25TdGF0c1NjcmFwZXIgfSA9IHJlcXVpcmUoJy4vbW9kdWxlcy9zY3JhcGUvaW5mcmFzdHJ1Y3R1cmUvc2NyYXBlcnMvc2Vhc29uLXN0YXRzLnNjcmFwZXInKTsKY29uc3QgU0FNUExFID0gWyfqtazsnpDsmrEnLCAn66CI7J207JiI7IqkJywgJ+yYpOyKpO2LtCcsICfquYDrj4TsmIEnLCAn7Zmp7ISx67mIJywgJ+uwle2VtOuvvCcsICftlajssL3qsbQnXTsKKGFzeW5jICgpID0+IHsKICBjb25zdCBzID0gbmV3IFNlYXNvblN0YXRzU2NyYXBlcigpOwogIGNvbnN0IHQwID0gRGF0ZS5ub3coKTsKICBjb25zdCBiYXQgPSBhd2FpdCBzLnNjcmFwZUJhdHRpbmcoMjAyNik7CiAgY29uc3QgdDEgPSBEYXRlLm5vdygpOwogIGNvbnN0IHBpdCA9IGF3YWl0IHMuc2NyYXBlUGl0Y2hpbmcoMjAyNik7CiAgY29uc3QgdDIgPSBEYXRlLm5vdygpOwogIGNvbnNvbGUubG9nKGBiYXR0aW5nICR7YmF0Lmxlbmd0aH0gcm93cyBpbiAkeyh0MSAtIHQwKSAvIDEwMDB9cywgcGl0Y2hpbmcgJHtwaXQubGVuZ3RofSByb3dzIGluICR7KHQyIC0gdDEpIC8gMTAwMH1zYCk7CiAgY29uc3QgYnlUZWFtID0gKHJvd3MpID0+IE9iamVjdC5lbnRyaWVzKHJvd3MucmVkdWNlKChtLCByKSA9PiAoKG1bci50ZWFtQ29kZV0gPSAobVtyLnRlYW1Db2RlXSB8fCAwKSArIDEpLCBtKSwge30pKS5tYXAoKFtrLCB2XSkgPT4gYCR7a309JHt2fWApLmpvaW4oJyAnKTsKICBjb25zb2xlLmxvZygnYmF0dGluZyBieSB0ZWFtOicsIGJ5VGVhbShiYXQpKTsKICBjb25zb2xlLmxvZygncGl0Y2hpbmcgYnkgdGVhbTonLCBieVRlYW0ocGl0KSk7CiAgY29uc29sZS5sb2coJ2JhdHRpbmcgbnVsbCB3YWxrczonLCBiYXQuZmlsdGVyKChyKSA9PiByLndhbGtzID09PSBudWxsKS5tYXAoKHIpID0+IGAke3IudGVhbUNvZGV9ICR7ci5wbGF5ZXJOYW1lfWApLmpvaW4oJywgJykgfHwgJ25vbmUnKTsKICBjb25zb2xlLmxvZygnYmF0dGluZyBudWxsIHN0b2xlbkJhc2VzOicsIGJhdC5maWx0ZXIoKHIpID0+IHIuc3RvbGVuQmFzZXMgPT09IG51bGwpLm1hcCgocikgPT4gYCR7ci50ZWFtQ29kZX0gJHtyLnBsYXllck5hbWV9YCkuam9pbignLCAnKSB8fCAnbm9uZScpOwogIGZvciAoY29uc3QgbmFtZSBvZiBTQU1QTEUpIGZvciAoY29uc3QgciBvZiBiYXQuZmlsdGVyKCh4KSA9PiB4LnBsYXllck5hbWUgPT09IG5hbWUpKSBjb25zb2xlLmxvZygnU0FNUExFJywgSlNPTi5zdHJpbmdpZnkocikpOwogIGNvbnN0IHRvcCA9IChrKSA9PiBbLi4uYmF0XS5maWx0ZXIoKHIpID0+IHJba10gIT09IG51bGwpLnNvcnQoKGEsIGIpID0+IE51bWJlcihiW2tdKSAtIE51bWJlcihhW2tdKSkuc2xpY2UoMCwgMykubWFwKChyKSA9PiBgJHtyLnBsYXllck5hbWV9KCR7ci50ZWFtQ29kZX0pICR7cltrXX1gKS5qb2luKCcsICcpOwogIGZvciAoY29uc3QgayBvZiBbJ3dhbGtzJywgJ3N0cmlrZW91dHMnLCAnc3RvbGVuQmFzZXMnLCAnaG9tZVJ1bnMnXSkgY29uc29sZS5sb2coYHRvcCAke2t9OmAsIHRvcChrKSk7CiAgY29uc29sZS5sb2coJ1NBTVBMRV9QSVRDSCcsIEpTT04uc3RyaW5naWZ5KHBpdC5maW5kKChyKSA9PiByLnBsYXllck5hbWUgPT09ICftj7DshLgnKSB8fCBwaXRbMF0pKTsKfSkoKS5jYXRjaCgoZSkgPT4geyBjb25zb2xlLmxvZygnRFJZUlVOIEVSUk9SJywgZSAmJiBlLnN0YWNrKTsgfSk7Cg==" app sh -c 'rm -rf /tmp/kan163 && mkdir -p /tmp/kan163 && cd /tmp/kan163 && echo "$B64" | base64 -d | tar xz && echo "$DRV" | base64 -d > driver.js && NODE_PATH=/app/node_modules timeout 600 node driver.js; cd / && rm -rf /tmp/kan163'
+  echo '##### done'
 }
 main </dev/null
