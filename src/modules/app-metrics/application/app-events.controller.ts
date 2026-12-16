@@ -13,7 +13,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { getClientInfo } from '../../../common/http/client-info';
 import { parseAppEventBatch } from '../domain/app-event';
-import { FixedWindowLimiter } from '../domain/fixed-window-limiter';
+import { FixedWindowLimiter } from '../../../common/http/fixed-window-limiter';
 import { AppEventIngestResult, AppEventsService } from './app-events.service';
 
 const WINDOW_MS = 60_000;

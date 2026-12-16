@@ -1,6 +1,7 @@
 name: Admin Setup
 
-# 관리자 계정(ADMIN_USERNAME, ADMIN_PASSWORD)과 CloudFront 원본 헤더 값(CLOUDFRONT_ORIGIN_SECRET)을
+# 관리자 계정(ADMIN_USERNAME, ADMIN_PASSWORD), CloudFront 원본 헤더 값(CLOUDFRONT_ORIGIN_SECRET),
+# 기록 질문 설정(ANTHROPIC_API_KEY, LOCAL_SQL_MODEL_URL/NAME/AUTH, 모두 선택)을
 # GitHub 시크릿에서 읽어 운영 서버 .env에 넣고 app을 다시 띄운다 (scripts/admin-setup.sh).
 # 비밀번호는 러너에서 scrypt 해시로 바꿔 해시만 서버로 보낸다. 값은 로그에 찍지 않는다.
 # app이 잠깐 재기동되므로 사람이 Actions 탭에서 직접 실행한다 (docs/DEPLOY_RUNBOOK.md 9.4).
@@ -81,6 +82,10 @@ jobs:
           ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           CLOUDFRONT_ORIGIN_SECRET: ${{ secrets.CLOUDFRONT_ORIGIN_SECRET }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LOCAL_SQL_MODEL_URL: ${{ secrets.LOCAL_SQL_MODEL_URL }}
+          LOCAL_SQL_MODEL_NAME: ${{ secrets.LOCAL_SQL_MODEL_NAME }}
+          LOCAL_SQL_MODEL_AUTH: ${{ secrets.LOCAL_SQL_MODEL_AUTH }}
         run: |
           [ -n "$ADMIN_USERNAME" ] && [ -n "$ADMIN_PASSWORD" ] || { echo "::error::ADMIN_USERNAME/ADMIN_PASSWORD 시크릿이 없습니다"; exit 1; }
           # src/modules/admin-auth/domain/admin-password.ts와 같은 형식
@@ -90,6 +95,9 @@ jobs:
             printf 'export ADMIN_USERNAME=%q\n' "$ADMIN_USERNAME"
             printf 'export ADMIN_PASSWORD_HASH=%q\n' "$hash"
             printf 'export CLOUDFRONT_ORIGIN_SECRET=%q\n' "$CLOUDFRONT_ORIGIN_SECRET"
+            for key in ANTHROPIC_API_KEY LOCAL_SQL_MODEL_URL LOCAL_SQL_MODEL_NAME LOCAL_SQL_MODEL_AUTH; do
+              printf 'export %s=%q\n' "$key" "${!key}"
+            done
             cat scripts/admin-setup.sh
           } | ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
             "${EC2_USER}@${EC2_HOST}" 'bash -s'

@@ -1,0 +1,286 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type {
+  AskAnswer,
+  FeedbackRating,
+  LimitKind,
+  ResultTable,
+} from '../domain/ask-record';
+import { buildBasis } from '../domain/basis';
+import { kstDayWindow } from '../domain/daily-window';
+import { ANSWER_CACHE } from '../domain/ports/answer-cache.port';
+import type { AnswerCache } from '../domain/ports/answer-cache.port';
+import { ANSWER_WRITER } from '../domain/ports/answer-writer.port';
+import type { AnswerWriter } from '../domain/ports/answer-writer.port';
+import { RECORD_QUERY } from '../domain/ports/record-query.port';
+import type { RecordQuery } from '../domain/ports/record-query.port';
+import { SQL_MODEL_CHAIN } from '../domain/ports/sql-model.port';
+import type { SqlModelClient } from '../domain/ports/sql-model.port';
+import { QUESTION_LOG_REPOSITORY } from '../domain/repositories/question-log.repository';
+import type {
+  QuestionLogRepository,
+  QuestionLogResult,
+  RatingOutcome,
+} from '../domain/repositories/question-log.repository';
+import { isEmptyResult, toResultTable } from '../domain/result-table';
+import { extractModelAnswer } from '../domain/sql-guard';
+import { buildSqlSystemPrompt } from '../domain/sql-prompt';
+
+export const INSTALL_DAILY_LIMIT = 20;
+export const GLOBAL_DAILY_LIMIT = 500;
+export const ANSWER_CACHE_TTL_MS = 5 * 60 * 1000;
+/** 모델이 형식에 맞지 않는 답이나 실행되지 않는 SQL을 낸 횟수가 이만큼이면 멈춘다(첫 시도 + 다음 모델 1회). */
+export const MAX_BAD_OUTPUTS = 2;
+
+export type AskOutcome =
+  | { kind: 'answer'; body: AskAnswer }
+  | { kind: 'limited'; limit: LimitKind; retryAfterSeconds: number }
+  | { kind: 'error' };
+
+type CachedAnswer = Omit<AskAnswer, 'answerId' | 'question'> & {
+  sql: string | null;
+  model: string | null;
+};
+
+interface Resolution {
+  answer: CachedAnswer;
+  attempts: number;
+  costUsd: number;
+}
+
+class AskFailure extends Error {
+  constructor(
+    message: string,
+    readonly attempts: number,
+    readonly costUsd: number,
+    readonly lastSql: string | null,
+  ) {
+    super(message);
+  }
+}
+
+@Injectable()
+export class AskRecordService {
+  private readonly logger = new Logger(AskRecordService.name);
+
+  constructor(
+    @Inject(QUESTION_LOG_REPOSITORY)
+    private readonly log: QuestionLogRepository,
+    @Inject(SQL_MODEL_CHAIN) private readonly models: SqlModelClient[],
+    @Inject(ANSWER_WRITER) private readonly answerWriter: AnswerWriter,
+    @Inject(RECORD_QUERY) private readonly recordQuery: RecordQuery,
+    @Inject(ANSWER_CACHE) private readonly cache: AnswerCache,
+  ) {}
+
+  /** 키·읽기 전용 계정이 갖춰졌는지. 없으면 질문을 받지 않는다(503). */
+  isAvailable(): boolean {
+    return (
+      this.recordQuery.isConfigured() &&
+      this.models.some((model) => model.isConfigured())
+    );
+  }
+
+  async ask(
+    installId: string,
+    question: string,
+    now: Date = new Date(),
+  ): Promise<AskOutcome> {
+    const limited = await this.checkDailyLimits(installId, now);
+    if (limited) return limited;
+    if (!this.isAvailable()) return { kind: 'error' };
+
+    const started = Date.now();
+    const id = await this.log.create({ installId, question });
+    try {
+      const seasons = await this.recordQuery.listSeasons();
+      const baseSeason = seasons[seasons.length - 1] ?? now.getFullYear();
+      const cacheKey = `ask-record:${baseSeason}:${question}`;
+      const cached = await this.cache.get<CachedAnswer>(cacheKey);
+      const resolution: Resolution = cached
+        ? { answer: cached, attempts: 0, costUsd: 0 }
+        : await this.resolve(question, baseSeason, seasons);
+      if (!cached) {
+        await this.cache.set(cacheKey, resolution.answer, ANSWER_CACHE_TTL_MS);
+      }
+      const { sql, model, ...answer } = resolution.answer;
+      await this.complete(id, {
+        status: answer.status,
+        sql,
+        model,
+        attempts: resolution.attempts,
+        rowCount: answer.rows?.length ?? null,
+        answer: answer.answer,
+        error: null,
+        cached: Boolean(cached),
+        latencyMs: Date.now() - started,
+        costUsd: resolution.costUsd,
+      });
+      return { kind: 'answer', body: { ...answer, answerId: id, question } };
+    } catch (error) {
+      const failure = error instanceof AskFailure ? error : null;
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`ask-record ${id} failed: ${message}`);
+      await this.complete(id, {
+        status: 'ERROR',
+        sql: failure?.lastSql ?? null,
+        model: null,
+        attempts: failure?.attempts ?? 0,
+        rowCount: null,
+        answer: null,
+        error: message,
+        cached: false,
+        latencyMs: Date.now() - started,
+        costUsd: failure?.costUsd ?? 0,
+      });
+      return { kind: 'error' };
+    }
+  }
+
+  rate(
+    answerId: string,
+    installId: string,
+    rating: FeedbackRating,
+  ): Promise<RatingOutcome> {
+    return this.log.rate(answerId, installId, rating);
+  }
+
+  private async checkDailyLimits(
+    installId: string,
+    now: Date,
+  ): Promise<AskOutcome | null> {
+    const { start, end } = kstDayWindow(now);
+    const retryAfterSeconds = Math.ceil((end.getTime() - now.getTime()) / 1000);
+    if ((await this.log.countSince(start, installId)) >= INSTALL_DAILY_LIMIT) {
+      return { kind: 'limited', limit: 'INSTALL_DAILY', retryAfterSeconds };
+    }
+    if ((await this.log.countSince(start)) >= GLOBAL_DAILY_LIMIT) {
+      return { kind: 'limited', limit: 'GLOBAL_DAILY', retryAfterSeconds };
+    }
+    return null;
+  }
+
+  /** 모델을 순서대로 시도한다. 응답 없음은 다음 모델로 넘기고, 잘못된 답은 MAX_BAD_OUTPUTS번까지 본다. */
+  private async resolve(
+    question: string,
+    baseSeason: number,
+    seasons: number[],
+  ): Promise<Resolution> {
+    const system = buildSqlSystemPrompt(baseSeason, seasons);
+    let attempts = 0;
+    let badOutputs = 0;
+    let costUsd = 0;
+    let lastSql: string | null = null;
+    let lastError = 'no sql model configured';
+
+    for (const model of this.models.filter((m) => m.isConfigured())) {
+      attempts += 1;
+      let text: string;
+      try {
+        const completion = await model.complete(system, question);
+        costUsd += completion.costUsd;
+        text = completion.text;
+      } catch (error) {
+        lastError = `${model.name}: ${error instanceof Error ? error.message : String(error)}`;
+        continue;
+      }
+      const parsed = extractModelAnswer(text);
+      if (parsed.kind === 'OUT_OF_SCOPE' || parsed.kind === 'NO_RECORD') {
+        return {
+          answer: emptyAnswer(parsed.kind, model.name),
+          attempts,
+          costUsd,
+        };
+      }
+      if (parsed.kind === 'invalid') {
+        lastError = `${model.name}: ${parsed.reason}`;
+      } else {
+        lastSql = parsed.sql;
+        try {
+          const raw = await this.recordQuery.run(parsed.sql);
+          if (isEmptyResult(raw)) {
+            return {
+              answer: {
+                ...emptyAnswer('NO_RECORD', model.name),
+                sql: parsed.sql,
+              },
+              attempts,
+              costUsd,
+            };
+          }
+          const table = toResultTable(raw);
+          const basis = buildBasis(parsed.sql, baseSeason);
+          const written = await this.writeAnswer(question, basis, table);
+          costUsd += written.costUsd;
+          return {
+            answer: {
+              status: 'ANSWERED',
+              answer: written.text,
+              basis,
+              columns: table.columns,
+              rows: table.rows,
+              hasMore: table.hasMore,
+              sql: parsed.sql,
+              model: model.name,
+            },
+            attempts,
+            costUsd,
+          };
+        } catch (error) {
+          lastError = `${model.name}: sql ${error instanceof Error ? error.message : String(error)}`;
+        }
+      }
+      badOutputs += 1;
+      if (badOutputs >= MAX_BAD_OUTPUTS) break;
+    }
+    throw new AskFailure(lastError, attempts, costUsd, lastSql);
+  }
+
+  private async writeAnswer(
+    question: string,
+    basis: string,
+    table: ResultTable,
+  ): Promise<{ text: string; costUsd: number }> {
+    if (!this.answerWriter.isConfigured()) return fallbackAnswer(basis);
+    try {
+      const written = await this.answerWriter.write(question, basis, table);
+      if (written.text.length > 0) return written;
+    } catch (error) {
+      this.logger.warn(
+        `answer writer failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    return fallbackAnswer(basis);
+  }
+
+  private async complete(id: string, result: QuestionLogResult): Promise<void> {
+    try {
+      await this.log.complete(id, result);
+    } catch (error) {
+      this.logger.error(
+        `ask-record log update failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+}
+
+function emptyAnswer(
+  status: 'OUT_OF_SCOPE' | 'NO_RECORD',
+  model: string,
+): CachedAnswer {
+  return {
+    status,
+    answer: null,
+    basis: null,
+    columns: null,
+    rows: null,
+    hasMore: false,
+    sql: null,
+    model,
+  };
+}
+
+function fallbackAnswer(basis: string): { text: string; costUsd: number } {
+  return {
+    text: `${basis}으로 찾은 기록이에요. 표를 확인해 주세요.`,
+    costUsd: 0,
+  };
+}

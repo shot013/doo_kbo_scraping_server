@@ -6,7 +6,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DataSource, QueryRunner } from 'typeorm';
 import { compareResults, Row } from './compare';
-import { extractAnswer, ModelAnswer } from './extract';
+import {
+  extractModelAnswer as extractAnswer,
+  ModelSqlAnswer as ModelAnswer,
+} from '../../../src/modules/ask-record/domain/sql-guard';
+import { buildSqlSystemPrompt } from '../../../src/modules/ask-record/domain/sql-prompt';
 import {
   anthropicAdapter,
   ModelAdapter,
@@ -230,9 +234,7 @@ async function main(): Promise<void> {
       'SELECT DISTINCT season_year FROM standings ORDER BY season_year',
     )) as { season_year: number }[]
   ).map((r) => r.season_year);
-  const system = readFileSync(join(ROOT, 'prompt', 'system.md'), 'utf8')
-    .replaceAll('{{BASE_SEASON}}', String(seasons[seasons.length - 1]))
-    .replaceAll('{{SEASONS}}', seasons.join(', '));
+  const system = buildSqlSystemPrompt(seasons[seasons.length - 1], seasons);
 
   const outcomes: Outcome[] = [];
   for (const adapter of buildAdapters(specs, questions)) {

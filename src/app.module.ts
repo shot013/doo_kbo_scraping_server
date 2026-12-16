@@ -11,6 +11,7 @@ import { AdminMetricsModule } from './modules/admin-metrics/admin-metrics.module
 import { ServerMetricsModule } from './modules/server-metrics/server-metrics.module';
 import { AppMetricsModule } from './modules/app-metrics/app-metrics.module';
 import { AppNoticesModule } from './modules/app-notices/app-notices.module';
+import { AskRecordModule } from './modules/ask-record/ask-record.module';
 import { DbMetricsModule } from './modules/db-metrics/db-metrics.module';
 import { ExampleModule } from './modules/example/example.module';
 import { GameModule } from './modules/game/game.module';
@@ -48,6 +49,7 @@ import { ScrapeModule } from './modules/scrape/scrape.module';
     DbMetricsModule,
     AdminAuthModule,
     AdminMetricsModule,
+    AskRecordModule,
     AppMetricsModule,
     AppNoticesModule,
     ExampleModule,

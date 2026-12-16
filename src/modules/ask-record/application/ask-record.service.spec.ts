@@ -1,0 +1,273 @@
+import type { AnswerCache } from '../domain/ports/answer-cache.port';
+import type { AnswerWriter } from '../domain/ports/answer-writer.port';
+import type { RecordQuery } from '../domain/ports/record-query.port';
+import type {
+  LlmCompletion,
+  SqlModelClient,
+} from '../domain/ports/sql-model.port';
+import type {
+  QuestionLogRepository,
+  QuestionLogResult,
+} from '../domain/repositories/question-log.repository';
+import type { ResultTable } from '../domain/ask-record';
+import type { RawResult } from '../domain/result-table';
+import {
+  AskRecordService,
+  GLOBAL_DAILY_LIMIT,
+  INSTALL_DAILY_LIMIT,
+} from './ask-record.service';
+
+const INSTALL = '6f1c2b8e-3d4a-4b5c-8d9e-0f1a2b3c4d5e';
+const NOW = new Date('2026-12-16T03:00:00Z'); // 12:00 KST
+const HR_SQL =
+  "SELECT player_name, home_runs FROM season_batting_stats WHERE season_year = 2026 AND player_name = '오스틴'";
+const HR_RESULT: RawResult = {
+  fields: [
+    { name: 'player_name', typeId: 1043 },
+    { name: 'home_runs', typeId: 21 },
+  ],
+  rows: [['오스틴', '41']],
+};
+
+function model(
+  name: string,
+  reply: string | Error,
+  configured = true,
+): SqlModelClient & { complete: jest.Mock } {
+  return {
+    name,
+    timeoutMs: 1000,
+    isConfigured: () => configured,
+    complete: jest.fn((): Promise<LlmCompletion> =>
+      reply instanceof Error
+        ? Promise.reject(reply)
+        : Promise.resolve({
+            text: reply,
+            inputTokens: 10,
+            outputTokens: 5,
+            costUsd: 0.001,
+          }),
+    ),
+  };
+}
+
+function setup(options: {
+  models: SqlModelClient[];
+  result?: RawResult | Error;
+  counts?: { install: number; global: number };
+  answer?: string | Error;
+  queryConfigured?: boolean;
+}) {
+  const completed: QuestionLogResult[] = [];
+  const create = jest.fn().mockResolvedValue('answer-1');
+  const log: jest.Mocked<QuestionLogRepository> = {
+    create,
+    complete: jest.fn((_id: string, result: QuestionLogResult) => {
+      completed.push(result);
+      return Promise.resolve();
+    }),
+    countSince: jest.fn((_since: Date, installId?: string) =>
+      Promise.resolve(
+        installId
+          ? (options.counts?.install ?? 0)
+          : (options.counts?.global ?? 0),
+      ),
+    ),
+    rate: jest.fn(),
+    deleteBefore: jest.fn(),
+  };
+  const run = jest.fn<Promise<RawResult>, [string]>(() =>
+    options.result instanceof Error
+      ? Promise.reject(options.result)
+      : Promise.resolve(options.result ?? HR_RESULT),
+  );
+  const query: jest.Mocked<RecordQuery> = {
+    isConfigured: jest.fn(() => options.queryConfigured ?? true),
+    run,
+    listSeasons: jest.fn().mockResolvedValue([2026]),
+  };
+  const write = jest.fn<
+    Promise<{ text: string; costUsd: number }>,
+    [string, string, ResultTable]
+  >(() =>
+    options.answer instanceof Error
+      ? Promise.reject(options.answer)
+      : Promise.resolve({
+          text: options.answer ?? '오스틴은 41개를 쳤어요.',
+          costUsd: 0.0005,
+        }),
+  );
+  const writer: jest.Mocked<AnswerWriter> = {
+    isConfigured: jest.fn(() => true),
+    write,
+  };
+  const store = new Map<string, unknown>();
+  const cache: AnswerCache = {
+    get: <T>(key: string) => Promise.resolve(store.get(key) as T | undefined),
+    set: (key: string, value: unknown) => {
+      store.set(key, value);
+      return Promise.resolve();
+    },
+  };
+  const service = new AskRecordService(
+    log,
+    options.models,
+    writer,
+    query,
+    cache,
+  );
+  return { service, log, create, run, write, completed };
+}
+
+describe('AskRecordService', () => {
+  it('limits an install after 20 questions today (KST)', async () => {
+    const { service, log, create } = setup({
+      models: [model('haiku', 'x')],
+      counts: { install: INSTALL_DAILY_LIMIT, global: 0 },
+    });
+    await expect(service.ask(INSTALL, '질문', NOW)).resolves.toEqual({
+      kind: 'limited',
+      limit: 'INSTALL_DAILY',
+      retryAfterSeconds: 12 * 60 * 60,
+    });
+    expect(log.countSince.mock.calls[0][0].toISOString()).toBe(
+      '2026-12-15T15:00:00.000Z',
+    );
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('limits everyone after 500 questions today', async () => {
+    const { service } = setup({
+      models: [model('haiku', 'x')],
+      counts: { install: 0, global: GLOBAL_DAILY_LIMIT },
+    });
+    await expect(service.ask(INSTALL, '질문', NOW)).resolves.toMatchObject({
+      kind: 'limited',
+      limit: 'GLOBAL_DAILY',
+    });
+  });
+
+  it('refuses without a configured model or read-only account', async () => {
+    const off = setup({ models: [model('haiku', 'x', false)] });
+    await expect(off.service.ask(INSTALL, '질문', NOW)).resolves.toEqual({
+      kind: 'error',
+    });
+    const noDb = setup({
+      models: [model('haiku', 'x')],
+      queryConfigured: false,
+    });
+    await expect(noDb.service.ask(INSTALL, '질문', NOW)).resolves.toEqual({
+      kind: 'error',
+    });
+    expect(off.create).not.toHaveBeenCalled();
+  });
+
+  it('falls through a silent local model and answers with the next one', async () => {
+    const local = model('local', new Error('timeout'));
+    const haiku = model('haiku', `\`\`\`sql\n${HR_SQL}\n\`\`\``);
+    const { service, completed, run } = setup({ models: [local, haiku] });
+
+    const outcome = await service.ask(INSTALL, '오스틴 홈런 몇 개야?', NOW);
+
+    expect(outcome).toEqual({
+      kind: 'answer',
+      body: {
+        status: 'ANSWERED',
+        answerId: 'answer-1',
+        question: '오스틴 홈런 몇 개야?',
+        answer: '오스틴은 41개를 쳤어요.',
+        basis: '2026 정규시즌 기준',
+        columns: [
+          { label: '선수', type: 'text' },
+          { label: '홈런', type: 'number' },
+        ],
+        rows: [['오스틴', 41]],
+        hasMore: false,
+      },
+    });
+    expect(run).toHaveBeenCalledWith(HR_SQL);
+    expect(completed[0]).toMatchObject({
+      status: 'ANSWERED',
+      model: 'haiku',
+      attempts: 2,
+      rowCount: 1,
+      cached: false,
+      costUsd: 0.0015,
+    });
+  });
+
+  it('gives the next model one more try after a bad output', async () => {
+    const haiku = model('haiku', 'SELECT * FROM app_events');
+    const sonnet = model('sonnet', HR_SQL);
+    const { service, completed } = setup({ models: [haiku, sonnet] });
+    const outcome = await service.ask(INSTALL, '질문', NOW);
+    expect(outcome.kind).toBe('answer');
+    expect(completed[0]).toMatchObject({ model: 'sonnet', attempts: 2 });
+  });
+
+  it('stops after two bad outputs and records the error', async () => {
+    const local = model('local', 'SELECT * FROM app_events');
+    const haiku = model('haiku', HR_SQL);
+    const sonnet = model('sonnet', HR_SQL);
+    const { service, completed } = setup({
+      models: [local, haiku, sonnet],
+      result: new Error('canceling statement due to statement timeout'),
+    });
+    await expect(service.ask(INSTALL, '질문', NOW)).resolves.toEqual({
+      kind: 'error',
+    });
+    expect(sonnet.complete).not.toHaveBeenCalled();
+    expect(completed[0]).toMatchObject({
+      status: 'ERROR',
+      attempts: 2,
+      sql: HR_SQL,
+    });
+    expect(completed[0].error).toContain('statement timeout');
+  });
+
+  it('returns OUT_OF_SCOPE without running sql', async () => {
+    const { service, run } = setup({
+      models: [model('haiku', 'OUT_OF_SCOPE')],
+    });
+    const outcome = await service.ask(INSTALL, '내일 날씨', NOW);
+    expect(outcome).toMatchObject({
+      kind: 'answer',
+      body: { status: 'OUT_OF_SCOPE', answer: null, rows: null },
+    });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('returns NO_RECORD for an empty result', async () => {
+    const { service, write } = setup({
+      models: [model('haiku', HR_SQL)],
+      result: { fields: HR_RESULT.fields, rows: [] },
+    });
+    await expect(service.ask(INSTALL, '질문', NOW)).resolves.toMatchObject({
+      body: { status: 'NO_RECORD' },
+    });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('serves a repeated question from the cache but still logs it', async () => {
+    const haiku = model('haiku', HR_SQL);
+    const { service, create, completed } = setup({ models: [haiku] });
+    await service.ask(INSTALL, '질문', NOW);
+    const second = await service.ask(INSTALL, '질문', NOW);
+    expect(haiku.complete).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(second).toMatchObject({ body: { status: 'ANSWERED' } });
+    expect(completed[1]).toMatchObject({ cached: true, costUsd: 0 });
+  });
+
+  it('uses a plain sentence when the answer writer fails', async () => {
+    const { service } = setup({
+      models: [model('haiku', HR_SQL)],
+      answer: new Error('anthropic 529'),
+    });
+    await expect(service.ask(INSTALL, '질문', NOW)).resolves.toMatchObject({
+      body: {
+        answer: '2026 정규시즌 기준으로 찾은 기록이에요. 표를 확인해 주세요.',
+      },
+    });
+  });
+});
