@@ -57,6 +57,7 @@ function setup(options: {
   counts?: { install: number; global: number };
   answer?: string | Error;
   queryConfigured?: boolean;
+  seasons?: number[] | Error;
 }) {
   const completed: QuestionLogResult[] = [];
   const create = jest.fn().mockResolvedValue('answer-1');
@@ -84,7 +85,11 @@ function setup(options: {
   const query: jest.Mocked<RecordQuery> = {
     isConfigured: jest.fn(() => options.queryConfigured ?? true),
     run,
-    listSeasons: jest.fn().mockResolvedValue([2026]),
+    listSeasons: jest.fn(() =>
+      options.seasons instanceof Error
+        ? Promise.reject(options.seasons)
+        : Promise.resolve(options.seasons ?? [2026]),
+    ),
   };
   const write = jest.fn<
     Promise<{ text: string; costUsd: number }>,
@@ -120,6 +125,38 @@ function setup(options: {
 }
 
 describe('AskRecordService', () => {
+  it('gives the season range for the suggestions screen', async () => {
+    const { service } = setup({ models: [model('haiku', 'x')] });
+    await expect(service.seasonRange()).resolves.toBe('2026 시즌');
+  });
+
+  it('gives no season range when the season lookup fails', async () => {
+    const { service } = setup({
+      models: [model('haiku', 'x')],
+      seasons: new Error('db down'),
+    });
+    await expect(service.seasonRange()).resolves.toBeNull();
+  });
+
+  it('falls back to the base season when no season is stored', async () => {
+    const { service } = setup({
+      models: [model('haiku', 'OUT_OF_SCOPE')],
+      seasons: [],
+    });
+    const outcome = await service.ask(INSTALL, '내일 날씨 어때?', NOW);
+    expect(outcome).toMatchObject({
+      kind: 'answer',
+      body: { status: 'OUT_OF_SCOPE', seasonRange: '2026 시즌' },
+    });
+  });
+
+  it('gives no season range without the read-only account', async () => {
+    const { service } = setup({
+      models: [model('haiku', 'x')],
+      queryConfigured: false,
+    });
+    await expect(service.seasonRange()).resolves.toBeNull();
+  });
   it('limits an install after 20 questions today (KST)', async () => {
     const { service, log, create } = setup({
       models: [model('haiku', 'x')],
@@ -183,6 +220,7 @@ describe('AskRecordService', () => {
         ],
         rows: [['오스틴', 41]],
         hasMore: false,
+        seasonRange: '2026 시즌',
       },
     });
     expect(run).toHaveBeenCalledWith(HR_SQL);

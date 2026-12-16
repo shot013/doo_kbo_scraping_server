@@ -25,7 +25,7 @@ export const COLUMN_LABELS: Readonly<Record<string, string>> = {
   player_name: '선수',
   name: '선수',
   team_name: '팀',
-  team_code: '팀 코드',
+  team_code: '팀',
   season_year: '시즌',
   rank: '순위',
   qualified: '규정 충족',
@@ -80,8 +80,8 @@ export const COLUMN_LABELS: Readonly<Record<string, string>> = {
   stadium: '구장',
   home_team_name: '홈',
   away_team_name: '원정',
-  home_team_code: '홈 팀 코드',
-  away_team_code: '원정 팀 코드',
+  home_team_code: '홈',
+  away_team_code: '원정',
   home_score: '홈 점수',
   away_score: '원정 점수',
   status: '상태',
@@ -127,6 +127,54 @@ const VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> =
     qualified: { t: '예', f: '아니오', true: '예', false: '아니오' },
   };
 
+/** 팀 코드 → 앱 기록 탭과 같은 짧은 팀 이름. */
+const TEAM_SHORT_NAMES: Readonly<Record<string, string>> = {
+  SS: '삼성',
+  KT: 'KT',
+  HT: 'KIA',
+  LG: 'LG',
+  OB: '두산',
+  SK: 'SSG',
+  LT: '롯데',
+  NC: 'NC',
+  HH: '한화',
+  WO: '키움',
+};
+const TEAM_CODE_COLUMNS = new Set([
+  'team_code',
+  'home_team_code',
+  'away_team_code',
+]);
+const TEAM_NAME_COLUMNS = new Set([
+  'team_name',
+  'home_team_name',
+  'away_team_name',
+]);
+/** 기록 탭처럼 앞의 0을 뗀 세 자리로 보이는 비율 기록(".352"). 평균자책점·WHIP은 그대로. */
+const RATE_COLUMNS = new Set([
+  'batting_average',
+  'on_base_pct',
+  'slugging_pct',
+  'ops',
+  'scoring_position_avg',
+  'win_pct',
+  'win_rate',
+]);
+/** 넓은 표에서 고정되는 앞 열. 이 순서로 맨 앞에 모은다. */
+const LEADING_COLUMNS = ['player_name', 'name', 'team_name', 'team_code'];
+
+/** "LG 트윈스" → "LG", "kt wiz" → "KT". 앱 shortTeamName과 같은 규칙. */
+export function shortTeamName(name: string): string {
+  return name.trim().split(' ')[0].toUpperCase();
+}
+
+/** "0.352" → ".352", "1.032" → "1.032". */
+export function formatRate(raw: string): string {
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return raw;
+  return value.toFixed(3).replace(/^(-?)0\./, '$1.');
+}
+
 export function columnLabel(name: string): string {
   const known = COLUMN_LABELS[name.toLowerCase()];
   if (known) return known;
@@ -150,6 +198,9 @@ function toCell(field: RawField, raw: string | null): CellValue {
   const name = field.name.toLowerCase();
   const mapped = VALUE_LABELS[name]?.[raw];
   if (mapped) return mapped;
+  if (TEAM_CODE_COLUMNS.has(name)) return TEAM_SHORT_NAMES[raw] ?? raw;
+  if (TEAM_NAME_COLUMNS.has(name)) return shortTeamName(raw);
+  if (RATE_COLUMNS.has(name)) return formatRate(raw);
   if (INTEGER_TYPES.has(field.typeId)) {
     const value = Number(raw);
     return Number.isSafeInteger(value) ? value : raw;
@@ -159,14 +210,38 @@ function toCell(field: RawField, raw: string | null): CellValue {
   return raw;
 }
 
-/** 앱 근거 표로 바꾼다. 실행기가 11행까지 읽어 오면 10행만 남기고 hasMore를 켠다. */
-export function toResultTable(result: RawResult): ResultTable {
+/** 선수·팀 열을 맨 앞으로 옮긴 열 순서(원래 위치). 나머지는 원래 순서를 지킨다. */
+function columnOrder(fields: RawField[]): number[] {
+  const names = fields.map((field) => field.name.toLowerCase());
+  const leading = LEADING_COLUMNS.map((name) => names.indexOf(name)).filter(
+    (i) => i >= 0,
+  );
+  // 팀 이름과 팀 코드를 함께 고르면 둘 다 같은 짧은 이름이 되므로 코드는 뺀다.
+  const dropped =
+    names.includes('team_name') && names.includes('team_code')
+      ? [names.indexOf('team_code')]
+      : [];
+  const rest = names.map((_, i) => i).filter((i) => !leading.includes(i));
+  return [...leading, ...rest].filter((i) => !dropped.includes(i));
+}
+
+/**
+ * 앱 근거 표로 바꾼다. 실행기가 11행까지 읽어 오면 10행만 남기고 hasMore를 켠다.
+ * 선수·팀 열을 맨 앞에 두고, 팀은 짧은 이름, 비율 기록은 ".352"로 보낸다.
+ */
+export function toResultTable(raw: RawResult): ResultTable {
+  const order = columnOrder(raw.fields);
+  const result: RawResult = {
+    fields: order.map((i) => raw.fields[i]),
+    rows: raw.rows.map((row) => order.map((i) => row[i])),
+  };
   const columns: ResultColumn[] = result.fields.map((field) => ({
     label: columnLabel(field.name),
     type:
       INTEGER_TYPES.has(field.typeId) || DECIMAL_TYPES.has(field.typeId)
         ? 'number'
-        : field.name.toLowerCase() === 'innings_pitched'
+        : field.name.toLowerCase() === 'innings_pitched' ||
+            RATE_COLUMNS.has(field.name.toLowerCase())
           ? 'number'
           : 'text',
   }));
