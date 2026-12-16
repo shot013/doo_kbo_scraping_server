@@ -12,6 +12,21 @@
 | 테스트 | Jest 테스트 424개 (테스트 파일 49개) |
 | 배포 | `main` 머지 시 CI를 거쳐 EC2에 자동 배포 (DB 백업, 마이그레이션, 헬스체크 포함) |
 
+## Claude Code로 개발하는 방식
+
+Claude Code로 개발하면서 규칙, 훅, 스킬, 리뷰용 서브에이전트를 만들어 두었습니다. 세 저장소가 같이 쓰는 규칙은 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit)에서 관리하고, 이 저장소는 그 복사본(`.claude/rules/kit-rules.md`)에 서버 규칙만 더해 씁니다. 자세한 내용은 [docs/CLAUDE_CODE.md](docs/CLAUDE_CODE.md)에 있습니다.
+
+| 구분 | 위치 | 이 저장소에서 하는 일 |
+| --- | --- | --- |
+| 규칙 | `CLAUDE.md`, `.claude/rules/*` | 계층 import 방향, DI와 repository 배치, 예외 변환 위치, 수집 요청 규칙 |
+| 훅 | `.claude/hooks/*` | 생성 파일과 이미 병합된 마이그레이션의 수정 차단, 자동 포맷, 브랜치 이름과 커밋 메시지 검사 |
+| 스킬 | `.claude/skills/*` | `/add-feature`(모듈 추가), `/api-docs-sync`(API 문서 갱신), `/verify`(CI와 같은 검사) |
+| 리뷰 서브에이전트 | `.claude/agents/nest-reviewer.md` | PR을 열기 전에 린터로 잡지 못하는 구조 규칙 위반을 차단 또는 권고로 판정 |
+
+## AI 활용 방식
+
+KBO 직관 앱(Flutter 앱, 수집 서버, 관리자 웹)을 혼자 만들면서 AI를 코드 자동완성 도구가 아니라 역할이 나뉜 팀으로 운영했습니다. 기획, 디자인, 리뷰, 개발을 각각 다른 AI 작업자에게 맡기고, 저는 기획안과 디자인 예상도, 운영 배포 세 지점에서만 직접 판단하고 승인했습니다. 이 방식이 흔들리지 않도록 작업 절차와 저장소 규칙, 코드 리뷰 기준을 문서로 만들어 AI가 매번 같은 기준으로 일하게 했고, 문제가 생길 때마다 그 규칙을 고쳐 왔습니다. 그 결과 약 2주 동안 PR 146건을 머지하고 앱을 여러 차례 스토어에 출시했으며, 기능 변경은 지라 티켓과 기획 문서로 추적할 수 있습니다.
+
 ## 전체 구조
 
 ![앱과 관리자 웹, API 서버와 DB, 수집 모듈, GitHub Actions 배포 경로를 그린 전체 구조도](docs/images/architecture.png)
@@ -87,17 +102,6 @@ flowchart LR
 
 - 배포는 한 번에 하나씩만 돌고, 진행 중인 배포를 중간에 취소하지 않습니다. 서버에서 백필이 돌고 있으면 배포를 멈춥니다.
 - 헬스체크에서 200을 받지 못하면 배포 실패로 끝납니다. 되돌리는 방법과 상태 확인 절차는 [docs/DEPLOY_RUNBOOK.md](docs/DEPLOY_RUNBOOK.md)에 정리해 두었습니다.
-
-## Claude Code로 개발하는 방식
-
-Claude Code로 개발하면서 규칙, 훅, 스킬, 리뷰용 서브에이전트를 만들어 두었습니다. 세 저장소가 같이 쓰는 규칙은 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit)에서 관리하고, 이 저장소는 그 복사본(`.claude/rules/kit-rules.md`)에 서버 규칙만 더해 씁니다. 자세한 내용은 [docs/CLAUDE_CODE.md](docs/CLAUDE_CODE.md)에 있습니다.
-
-| 구분 | 위치 | 이 저장소에서 하는 일 |
-| --- | --- | --- |
-| 규칙 | `CLAUDE.md`, `.claude/rules/*` | 계층 import 방향, DI와 repository 배치, 예외 변환 위치, 수집 요청 규칙 |
-| 훅 | `.claude/hooks/*` | 생성 파일과 이미 병합된 마이그레이션의 수정 차단, 자동 포맷, 브랜치 이름과 커밋 메시지 검사 |
-| 스킬 | `.claude/skills/*` | `/add-feature`(모듈 추가), `/api-docs-sync`(API 문서 갱신), `/verify`(CI와 같은 검사) |
-| 리뷰 서브에이전트 | `.claude/agents/nest-reviewer.md` | PR을 열기 전에 린터로 잡지 못하는 구조 규칙 위반을 차단 또는 권고로 판정 |
 
 ## 로컬 실행
 
