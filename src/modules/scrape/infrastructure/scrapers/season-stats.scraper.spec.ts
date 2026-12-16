@@ -334,6 +334,18 @@ describe('SeasonStatsScraper.scrapeBatting', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
+  it('requestDelayMs를 넘기면 모든 요청 사이를 그만큼 쉰다', async () => {
+    const scraper = new SeasonStatsScraper();
+
+    await scraper.scrapeBatting(2026, 120_000);
+
+    const waits = (
+      global.setTimeout as unknown as jest.Mock<unknown, [unknown, number]>
+    ).mock.calls.map(([, ms]) => ms);
+    expect(waits).toHaveLength(3 * 12);
+    expect(new Set(waits)).toEqual(new Set([120_000]));
+  });
+
   it('세 페이지를 팀마다 모든 쪽까지 받아 선수별로 합친다', async () => {
     const scraper = new SeasonStatsScraper();
     const warn = jest.spyOn(Logger.prototype, 'warn');

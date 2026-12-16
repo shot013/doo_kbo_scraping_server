@@ -449,7 +449,11 @@ export class ScrapeService {
     }
   }
 
-  async scrapeSeasonStats(seasonYear: number): Promise<ScrapeSummary> {
+  /** `requestDelayMs`는 수동 수집에서 KBO 요청 사이 쉬는 시간을 늘릴 때만 넘긴다. */
+  async scrapeSeasonStats(
+    seasonYear: number,
+    requestDelayMs?: number,
+  ): Promise<ScrapeSummary> {
     const sourceName = 'kbo-season-stats';
     const targetUrl = [
       SEASON_HITTER_SOURCE_URL,
@@ -461,10 +465,14 @@ export class ScrapeService {
 
     try {
       // 같은 사이트에 요청을 겹쳐 보내지 않도록 타자와 투수를 차례로 받는다.
-      const scrapedBatting =
-        await this.seasonStatsScraper.scrapeBatting(seasonYear);
-      const scrapedPitching =
-        await this.seasonStatsScraper.scrapePitching(seasonYear);
+      const scrapedBatting = await this.seasonStatsScraper.scrapeBatting(
+        seasonYear,
+        requestDelayMs,
+      );
+      const scrapedPitching = await this.seasonStatsScraper.scrapePitching(
+        seasonYear,
+        requestDelayMs,
+      );
       if (scrapedBatting.length === 0 && scrapedPitching.length === 0) {
         throw new Error('No season stats scraped from source');
       }
