@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import * as cheerio from 'cheerio';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -38,10 +39,12 @@ const PAGES: Record<string, [string, string]> = {
   ],
 };
 
-/** LG 표본에서 표의 줄과 쪽 번호를 지워 선수가 없는 다른 팀 응답처럼 만든다. */
+/** LG 표본의 줄을 "기록이 없습니다" 한 줄로 바꾸고 쪽 번호를 지워 선수가 없는 팀 응답처럼 만든다. */
 function emptyTeamPage(name: string): string {
   const $ = cheerio.load(fixture(name));
-  $('table.tData01 tbody tr').remove();
+  $('table.tData01 tbody').html(
+    '<tr><td colspan="16">기록이 없습니다.</td></tr>',
+  );
   $('.paging').empty();
   return $.html();
 }
@@ -169,6 +172,14 @@ describe('KBO 기록실 페이지 읽기 (2026-12-16 LG 표본)', () => {
       strikeoutsPitched: 117,
       whip: '1.25',
     });
+  });
+
+  it('한 칸짜리 "기록이 없습니다" 줄은 읽지 않는다', () => {
+    const $ = cheerio.load(
+      '<table class="tData01"><tbody><tr><td colspan="16">기록이 없습니다.</td></tr></tbody></table>',
+    );
+
+    expect(readTableCells($)).toEqual([]);
   });
 
   it('칸이 모자란 줄은 오류로 거른다', () => {
@@ -315,12 +326,14 @@ describe('SeasonStatsScraper.scrapeBatting', () => {
 
   it('세 페이지를 팀마다 모든 쪽까지 받아 선수별로 합친다', async () => {
     const scraper = new SeasonStatsScraper();
+    const warn = jest.spyOn(Logger.prototype, 'warn');
 
     const stats = await scraper.scrapeBatting(2026);
 
     // 페이지마다 GET 1번 + 팀 필터 10번 + LG 둘째 쪽 1번
     expect(fetchMock).toHaveBeenCalledTimes(3 * 12);
     expect(stats).toHaveLength(31);
+    expect(warn).not.toHaveBeenCalled();
     expect(stats.find((stat) => stat.playerName === '오스틴')).toMatchObject({
       homeRuns: 41,
       walks: 81,

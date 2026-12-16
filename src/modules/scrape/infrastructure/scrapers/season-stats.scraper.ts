@@ -269,8 +269,6 @@ export class SeasonStatsScraper {
     kind: string,
   ): void {
     for (const cells of readTableCells($)) {
-      // 선수가 없는 팀은 "기록이 없습니다" 같은 한 칸짜리 줄이 올 수 있어 조용히 넘긴다.
-      if (cells.length <= 1) continue;
       try {
         rows.push(parse(cells));
       } catch (error) {
@@ -393,6 +391,7 @@ export function findPageTargets($: cheerio.CheerioAPI): string[] {
   return targets;
 }
 
+/** 표의 줄을 칸 글자로 읽는다. 선수가 없는 팀의 "기록이 없습니다" 같은 한 칸짜리 줄은 뺀다. */
 export function readTableCells($: cheerio.CheerioAPI): string[][] {
   return $('table.tData01 tbody tr')
     .toArray()
@@ -401,7 +400,8 @@ export function readTableCells($: cheerio.CheerioAPI): string[][] {
         .find('td')
         .toArray()
         .map((cell) => $(cell).text().trim()),
-    );
+    )
+    .filter((cells) => cells.length > 1);
 }
 
 /** Basic1: 순위, 선수명, 팀명, AVG, G, PA, AB, R, H, 2B, 3B, HR, TB, RBI, SAC, SF */
