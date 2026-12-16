@@ -104,7 +104,7 @@ src/
   app.module.ts           # 모듈 등록만
   common/
     database/             # TypeORM 연결 설정
-    http/                 # 쿼리 검증, 접속 정보(직접/CloudFront 판별)
+    http/                 # 쿼리 검증, 접속 정보(직접/CloudFront 판별), 호출 빈도 제한기
     kbo/                  # 팀 코드표, 이닝 계산, KST 날짜·경기일, 시즌 달력(현재 시즌 판단 규칙)
     pagination/           # 목록 응답 { data, total, page, limit, totalPages }
   database/
