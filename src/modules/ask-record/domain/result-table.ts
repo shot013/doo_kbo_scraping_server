@@ -216,8 +216,13 @@ function columnOrder(fields: RawField[]): number[] {
   const leading = LEADING_COLUMNS.map((name) => names.indexOf(name)).filter(
     (i) => i >= 0,
   );
+  // 팀 이름과 팀 코드를 함께 고르면 둘 다 같은 짧은 이름이 되므로 코드는 뺀다.
+  const dropped =
+    names.includes('team_name') && names.includes('team_code')
+      ? [names.indexOf('team_code')]
+      : [];
   const rest = names.map((_, i) => i).filter((i) => !leading.includes(i));
-  return [...leading, ...rest];
+  return [...leading, ...rest].filter((i) => !dropped.includes(i));
 }
 
 /**

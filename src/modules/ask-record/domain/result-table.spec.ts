@@ -62,6 +62,19 @@ describe('toResultTable', () => {
     ]);
   });
 
+  it('drops team_code when team_name is also selected', () => {
+    const table = toResultTable({
+      fields: [
+        { name: 'team_code', typeId: VARCHAR },
+        { name: 'team_name', typeId: VARCHAR },
+        { name: 'wins', typeId: INT2 },
+      ],
+      rows: [['KT', 'kt wiz', '80']],
+    });
+    expect(table.columns.map((c) => c.label)).toEqual(['팀', '승']);
+    expect(table.rows).toEqual([['KT', 80]]);
+  });
+
   it('turns team codes into short names', () => {
     const table = toResultTable({
       fields: [
