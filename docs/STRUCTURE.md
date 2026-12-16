@@ -111,6 +111,7 @@ src/
     migrations/           # 스키마 변경 이력 (배포 때 자동 실행)
   modules/                # 2장의 모듈. 각 모듈은 domain / infrastructure / application
 scripts/                  # 서버에서 실행하는 배포·상태 조회·관리자 설정 스크립트
+eval/ask-record/          # 기록 질문 모델 비교 시험(정답 질문 세트, 실행기). 서버 빌드에 들어가지 않음
 .github/workflows/        # CI, 배포, Server Status, Admin Setup
 docs/                     # 이 문서, 아키텍처, 배포 문서
 ```
