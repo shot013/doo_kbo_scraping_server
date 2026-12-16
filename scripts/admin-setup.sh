@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# 관리자 계정과 CloudFront 원본 헤더 값을 운영 서버 .env에 넣고 app을 다시 띄운다.
+# 관리자 계정, CloudFront 원본 헤더 값, 기록 질문 설정을 운영 서버 .env에 넣고 app을 다시 띄운다.
 # .github/workflows/admin-setup.yaml이 아래 변수를 stdin 앞부분에 export로 붙여 SSH로 실행한다.
 #   ADMIN_USERNAME, ADMIN_PASSWORD_HASH (러너에서 만든 scrypt 해시), CLOUDFRONT_ORIGIN_SECRET(선택)
-# ADMIN_JWT_SECRET, ADMIN_API_KEY는 없을 때만 서버에서 새로 만든다 (값을 출력하지 않는다).
+#   ANTHROPIC_API_KEY, LOCAL_SQL_MODEL_URL, LOCAL_SQL_MODEL_NAME, LOCAL_SQL_MODEL_AUTH (기록 질문, 모두 선택)
+# ADMIN_JWT_SECRET, ADMIN_API_KEY, ASK_RECORD_DB_PASSWORD는 없을 때만 서버에서 새로 만든다 (값을 출력하지 않는다).
+# ASK_RECORD_DB_PASSWORD는 마이그레이션 1789600000000이 만든 ask_record_reader 역할의 로그인 비밀번호로도 건다.
 # stdin으로 실행되므로 전체를 main으로 감싼다 (server-status.sh 주석 참고).
 main() {
   set -euo pipefail
@@ -49,6 +51,22 @@ main() {
   ensure_random ADMIN_API_KEY
   if [ -n "${CLOUDFRONT_ORIGIN_SECRET:-}" ]; then
     set_env CLOUDFRONT_ORIGIN_SECRET "$CLOUDFRONT_ORIGIN_SECRET"
+  fi
+  for key in ANTHROPIC_API_KEY LOCAL_SQL_MODEL_URL LOCAL_SQL_MODEL_NAME LOCAL_SQL_MODEL_AUTH; do
+    if [ -n "${!key:-}" ]; then set_env "$key" "${!key}"; fi
+  done
+  ensure_random ASK_RECORD_DB_PASSWORD
+
+  # 기록 질문 읽기 전용 역할에 로그인 비밀번호를 건다. 값은 명령줄이 아니라 stdin으로 넘긴다.
+  db_user=$(sed -n "s/^DB_USERNAME='\{0,1\}\([^']*\)'\{0,1\}$/\1/p" "$ENV_FILE" | tail -1)
+  db_name=$(sed -n "s/^DB_DATABASE='\{0,1\}\([^']*\)'\{0,1\}$/\1/p" "$ENV_FILE" | tail -1)
+  reader_pw=$(sed -n "s/^ASK_RECORD_DB_PASSWORD='\{0,1\}\([^']*\)'\{0,1\}$/\1/p" "$ENV_FILE" | tail -1)
+  psql_exec=("${COMPOSE[@]}" exec -T -e PGOPTIONS='-c pg_stat_statements.track=none' postgres psql -v ON_ERROR_STOP=1 -qAt -U "${db_user:-postgres}" -d "${db_name:-doo_kbo}")
+  if [ "$("${psql_exec[@]}" -c "SELECT 1 FROM pg_roles WHERE rolname = 'ask_record_reader'" </dev/null)" = 1 ]; then
+    printf "ALTER ROLE ask_record_reader LOGIN PASSWORD '%s';\n" "$reader_pw" | "${psql_exec[@]}"
+    echo "ask_record_reader: 로그인 비밀번호 설정함"
+  else
+    echo "ask_record_reader 역할이 아직 없습니다 (마이그레이션 1789600000000 배포 뒤 다시 실행)"
   fi
 
   "${COMPOSE[@]}" up -d --force-recreate --no-deps app </dev/null

@@ -222,12 +222,12 @@ nohup curl -s -X POST -H "X-Admin-Key: $KEY" -H 'Content-Type: application/json'
 
 ### 9.4 관리자 계정 (Admin Setup)
 
-1. 저장소 시크릿에 `ADMIN_USERNAME`, `ADMIN_PASSWORD`를 등록합니다. CloudFront를 만들었다면 `CLOUDFRONT_ORIGIN_SECRET`(9.5에서 원본 헤더에 넣은 값과 같은 값)도 등록합니다.
+1. 저장소 시크릿에 `ADMIN_USERNAME`, `ADMIN_PASSWORD`를 등록합니다. CloudFront를 만들었다면 `CLOUDFRONT_ORIGIN_SECRET`(9.5에서 원본 헤더에 넣은 값과 같은 값)도 등록합니다. 기록 질문을 켜려면 `ANTHROPIC_API_KEY`를, 로컬 SQL 모델을 쓰려면 `LOCAL_SQL_MODEL_URL`·`LOCAL_SQL_MODEL_NAME`(·터널 인증 헤더 `LOCAL_SQL_MODEL_AUTH`)도 등록합니다(모두 선택).
 2. 백필이 돌고 있지 않을 때 Actions → **Admin Setup** → Run workflow. app이 잠깐 재기동됩니다.
    ```
    gh api -X POST repos/REPO/actions/workflows/admin-setup.yaml/dispatches -f ref=main
    ```
-3. 워크플로가 하는 일: 러너에서 비밀번호를 scrypt 해시로 바꿔 서버 `.env`에 `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `CLOUDFRONT_ORIGIN_SECRET`을 쓰고, `ADMIN_JWT_SECRET`과 `ADMIN_API_KEY`는 없을 때만 새로 만듭니다(있으면 유지). 비밀번호 원문은 서버에 남지 않습니다.
+3. 워크플로가 하는 일: 러너에서 비밀번호를 scrypt 해시로 바꿔 서버 `.env`에 `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `CLOUDFRONT_ORIGIN_SECRET`을 쓰고, `ADMIN_JWT_SECRET`과 `ADMIN_API_KEY`는 없을 때만 새로 만듭니다(있으면 유지). 비밀번호 원문은 서버에 남지 않습니다. 기록 질문 시크릿이 있으면 `.env`에 쓰고, `ASK_RECORD_DB_PASSWORD`는 없을 때만 만들어 읽기 전용 역할 `ask_record_reader`(마이그레이션 1789600000000)의 로그인 비밀번호로 겁니다. 역할이 아직 없으면(그 마이그레이션 배포 전) 안내만 찍고 넘어가므로 배포 뒤 한 번 더 실행합니다.
 
 확인 기준: 로그 끝에 `GET /games?limit=1 -> 200`, `POST /admin/auth/login (빈 값) -> 401`.
 

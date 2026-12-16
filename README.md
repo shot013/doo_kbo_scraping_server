@@ -52,11 +52,11 @@ flowchart LR
 
 ## API
 
-API는 전역 prefix 없이 59개입니다. 앱이 쓰는 조회 API와 `POST /app-events`는 인증 없이 열려 있고, `/admin/*`와 `POST /scrape/*`는 관리자 로그인 토큰이나 서버 내부 운영 키가 있어야 합니다.
+API는 전역 prefix 없이 62개입니다. 앱이 쓰는 조회 API와 `POST /app-events`, `POST /ask-record`는 인증 없이 열려 있고, `/admin/*`와 `POST /scrape/*`는 관리자 로그인 토큰이나 서버 내부 운영 키가 있어야 합니다.
 
 | 구분 | 개수 | 대표 엔드포인트 |
 | --- | --- | --- |
-| 앱용 | 19 | `GET /games`, `GET /standings`, `GET /players/:id`, `GET /game-summaries/:gameId`, `GET /player-movements`, `GET /app-notices/active`, `POST /app-events` |
+| 앱용 | 22 | `GET /games`, `GET /standings`, `GET /players/:id`, `GET /game-summaries/:gameId`, `GET /player-movements`, `GET /app-notices/active`, `POST /app-events`, `POST /ask-record` |
 | 관리자용 | 29 | `POST /admin/auth/login`, `GET /admin/overview`, `GET /admin/server/endpoints`, `GET /admin/scrape/status`, `GET /admin/db/queries`, `GET /admin/app/screens`, `POST /admin/app-notices` |
 | 수집·운영용 | 11 | `POST /scrape/games`, `POST /scrape/play-by-play`, `POST /scrape/game-stats/backfill`, `GET /scrape-source-health` |
 
@@ -129,6 +129,9 @@ cp .env.example .env
 | `DB_DATABASE` | Postgres 데이터베이스명 | `doo_kbo` |
 | `DB_SYNCHRONIZE` | TypeORM synchronize 여부 (운영에서는 `false` 유지) | `false` |
 | `DB_LOGGING` | TypeORM 쿼리 로깅 여부 | `false` |
+| `ANTHROPIC_API_KEY` | 기록 질문의 Claude 호출 키. 운영은 Admin Setup이 GitHub 시크릿에서 넣는다 | 없음 (없으면 Claude 모델을 건너뜀) |
+| `ASK_RECORD_DB_PASSWORD` | 기록 질문 읽기 전용 계정 `ask_record_reader`의 비밀번호. 운영은 Admin Setup이 만든다 | 없음 (없으면 `POST /ask-record`가 503) |
+| `LOCAL_SQL_MODEL_URL`, `LOCAL_SQL_MODEL_NAME`, `LOCAL_SQL_MODEL_AUTH` | 기록 질문의 로컬 SQL 모델(Ollama) 주소, 모델 이름, 터널 인증 헤더 값 | 없음 (없으면 Claude부터) |
 | `CHROMIUM_PATH` | Chromium/Chrome 실행 파일 경로. 로컬에서 네이버 스포츠 수집(`/scrape/games`의 보정, `/scrape/game-stats`, `/scrape/play-by-play`)을 돌릴 때만 필요 | 없음 (Docker 이미지는 `/usr/bin/chromium`) |
 
 ### 3. 로컬 Postgres 실행 (Docker)
@@ -176,7 +179,7 @@ npm run test           # 전체 테스트
 
 응답 형식은 컨트롤러 참고 (별도 global prefix 없음). 목록 API는 페이지네이션 공통 응답 `{ data, total, page, limit, totalPages }`을 사용하며, `page`/`limit` 기본값은 각각 `1`/`20` (`limit` 최대 `100`), `sortOrder` 기본값은 `ASC`.
 
-**관리자 인증**: `/admin/*`(로그인 제외), `POST /scrape/*`, `GET /scrape-source-health`는 `Authorization: Bearer <토큰>`(관리자 로그인) 또는 `X-Admin-Key: <운영 키>`(서버 `.env`의 `ADMIN_API_KEY`, 서버 안 호출용)가 있어야 하고 없으면 401입니다. 앱이 쓰는 조회 API(`GET /app-notices/active` 포함)와 `POST /app-events`는 인증 없이 열려 있습니다. CORS는 `ADMIN_WEB_ORIGINS`에 적은 관리자 웹 주소만 허용합니다.
+**관리자 인증**: `/admin/*`(로그인 제외), `POST /scrape/*`, `GET /scrape-source-health`는 `Authorization: Bearer <토큰>`(관리자 로그인) 또는 `X-Admin-Key: <운영 키>`(서버 `.env`의 `ADMIN_API_KEY`, 서버 안 호출용)가 있어야 하고 없으면 401입니다. 앱이 쓰는 조회 API(`GET /app-notices/active` 포함)와 `POST /app-events`, `/ask-record`는 인증 없이 열려 있습니다. CORS는 `ADMIN_WEB_ORIGINS`에 적은 관리자 웹 주소만 허용합니다.
 
 **현재 시즌**: `seasonYear`를 생략하면 현재 시즌을 씁니다(`src/modules/game/application/season.service.ts`). 현재 시즌은 정규시즌 개막 7일 전이 지난 가장 최근 시즌이라, 비시즌(1월~개막 전)에는 직전 시즌을 그대로 보여 줍니다. 일정이 하나도 없으면 KST 오늘의 연도를 쓰고, 서버 `.env`의 `CURRENT_SEASON_YEAR`(4자리 연도)가 있으면 그 값을 씁니다(비상용, 재시작 후 적용).
 
@@ -348,6 +351,21 @@ npm run test           # 전체 테스트
 - 검증(400): `type` 세 값, `title` 공백 제거 후 1~30자, `message` 1~300자(줄바꿈 가능), `enabled` boolean, 시각은 ISO 8601 또는 null이고 `endsAt` > `startsAt`, 강제 업데이트는 `minVersion`(`숫자.숫자.숫자`) 필수이며 다른 종류의 `minVersion`은 null로 저장. 수정은 기존 값과 합친 결과로 검증하고, 알 수 없는 필드는 무시
 - 저장: `app_notices`. 삭제는 행을 지운다. 명세 원문은 지라 KAN-100 댓글
 
+### Ask Record (`src/modules/ask-record`) — 기록 질문
+
+| Method | Path | Query/Body | 설명 |
+| --- | --- | --- | --- |
+| POST | `/ask-record` | body: `installId`(UUID), `question`(공백 정리 후 1~100자) | 말로 묻는 기록 질문. 200 `{ status, answerId, question, answer, basis, columns: [{ label, type }], rows, hasMore }` |
+| POST | `/ask-record/:answerId/feedback` | body: `installId`(질문한 설치와 같아야 함), `rating`(`GOOD`\|`BAD`) | 답 평가. 204, 이미 평가했으면 409, 없는 답(또는 다른 설치)은 404 |
+| GET | `/ask-record/suggestions` | - | 추천 질문 `{ suggestions: string[] }` (서버 상수) |
+
+- `status`: `ANSWERED`(답) \| `OUT_OF_SCOPE`(열어 둔 표로 답할 수 없는 질문) \| `NO_RECORD`(결과 0행, 또는 없는 시즌). 답이 아니면 `answer`·`basis`·`columns`·`rows`는 null이고 `answerId`는 있다
+- `columns[].label`은 DB 열 이름을 한글로 바꾼 머리글(계산 열은 모델이 붙인 한국어 별칭), `type`은 `text`\|`number`. `rows`는 최대 10행이고 넘으면 `hasMore: true`. 비율 기록은 `"0.371"`처럼 글자, 정수는 숫자, 이닝은 `"160⅓"`, 경기 상태·시리즈·포지션은 한국어로 바꿔 보낸다. `basis`는 `2026 정규시즌 기준`, `2026 시즌 기준`, `현재 명단 기준` 중 하나
+- 횟수 제한: IP 1분 5번(메모리), 설치 하루 20번·전체 하루 500번(질문 기록으로 셈, 한국 시간 0시 초기화). 넘으면 429 `{ status: "LIMITED", limit: "IP_MINUTE"|"INSTALL_DAILY"|"GLOBAL_DAILY", retryAfterSeconds }`와 `Retry-After`. 본문 검증(400)이 먼저다
+- 모델 응답 없음, 두 번 잘못된 SQL, DB 시간 초과, 키·읽기 전용 계정 미설정은 503 `{ status: "ERROR" }`
+- 같은 기준 시즌의 같은 질문(공백 정리 후)은 5분 동안 캐시한 답을 준다. 캐시 답도 횟수와 기록에 들어간다
+- 저장: `ask_record_questions`(질문, 상태, SQL, 모델, 시도 횟수, 결과 행 수, 답, 오류, 지연, 비용, 평가)에 90일. 매일 04:50 KST에 90일 지난 기록을 지운다. 명세 초안은 지라 KAN-164 댓글
+
 ### Scrape Source Health (`src/modules/scrape-source-health`)
 
 | Method | Path | Query/Body | 설명 |
@@ -447,6 +465,26 @@ Controller (application/*.controller.ts)
 - 리더보드에는 규정 충족 선수만 나온다. 규정 여부는 `/scrape/season-stats`가 저장할 때 순위의 팀 경기 수로 판정한다: 타자 타석 ≥ 팀 경기 수 × 3.1(소수점 버림), 투수 이닝 ≥ 팀 경기 수. 이번에 갱신되지 않은 기존 행도 다시 판정하고, 경기를 치렀는데 0명이면 기존 값을 유지하고 수집 상태에 경고를 남긴다
 - `GET /game-results/recent`: `GameResultService`가 `GameService`(해당 날짜 종료 경기 목록) + `GameStatService.findByGameIds()`(경기별 박스스코어)를 조합해 베스트 활약 타자·투수 기록을 계산
 - `GET /game-summaries/:gameId`: `GameSummaryService`가 `GameService.findById()`(홈·원정 팀, 없으면 404) → `GameLineScoreService.findByGameId()`(점수표, 없으면 404) → `GameEventService.findByGameId()`(문자중계 이벤트) + `GameStatService.findByGameIds()`(박스스코어 투수 기록, 선수 이름)를 읽고, `application/builders/`의 순수 함수로 득점 장면·투수 등판 상황·대타 결과를 계산
+
+### 기록 질문 — `POST /ask-record`
+
+```
+AskRecordController (IP 1분 5번)
+  → AskRecordService
+    → 질문 기록으로 설치·전체 하루 횟수 확인 → ask_record_questions에 PENDING 행
+    → 5분 캐시에 같은 질문이 있으면 그 답
+    → SQL 작성 모델을 차례로: 로컬 모델(데스크탑 Ollama, 3초) → Claude Haiku 5.5(10초) → Claude Sonnet 5.5(15초)
+        응답 없음은 다음 모델로, 잘못된 답(검사 탈락·실행 오류)은 두 번째에서 멈춤
+      → sql-guard: SELECT 한 문장, 허용 표 5개, 금지어·금지 함수
+      → RecordQueryRunner: 읽기 전용 계정 ask_record_reader로 따로 연결, READ ONLY 트랜잭션, 2초 제한, 11행까지
+      → 결과를 근거 표로 바꾸고 기준 글자를 붙임
+      → Claude Haiku 5.5가 한두 문장 답(실패하면 기본 문장)
+    → ask_record_questions 행을 결과로 갱신
+```
+
+- 지시문은 `src/modules/ask-record/domain/sql-prompt.ts`. 모델 비교 시험(`eval/ask-record`)이 같은 지시문과 검사를 쓴다
+- 모델이 쓴 SQL을 실제로 막는 것은 DB 권한이다. `ask_record_reader`는 `season_batting_stats`, `season_pitching_stats`, `standings`, `games`, `players`의 SELECT만 있고(마이그레이션 1789600000000), 로그인 비밀번호는 Admin Setup이 서버에서 만든다
+- Claude는 Messages API를 `fetch`로 부른다(`anthropic-version: 2026-10-21`, effort `low`, 지시문 캐시). 키는 서버 `.env`의 `ANTHROPIC_API_KEY`에만 있다
 
 ### 스크래핑 API — `POST /scrape/*`
 

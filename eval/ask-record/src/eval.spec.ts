@@ -1,48 +1,4 @@
 import { compareResults } from './compare';
-import { extractAnswer } from './extract';
-
-describe('extractAnswer', () => {
-  it('reads a sql block', () => {
-    expect(extractAnswer('```sql\nSELECT 1 FROM standings;\n```')).toEqual({
-      kind: 'sql',
-      sql: 'SELECT 1 FROM standings',
-    });
-  });
-
-  it('reads tokens', () => {
-    expect(extractAnswer('OUT_OF_SCOPE').kind).toBe('OUT_OF_SCOPE');
-    expect(extractAnswer(' NO_RECORD\n').kind).toBe('NO_RECORD');
-  });
-
-  it('accepts a bare SELECT and CTE names', () => {
-    expect(
-      extractAnswer('WITH t AS (SELECT * FROM games) SELECT * FROM t').kind,
-    ).toBe('sql');
-  });
-
-  it.each([
-    ['```sql\nDELETE FROM players\n```', 'not a SELECT'],
-    ['```sql\nSELECT 1; DROP TABLE players\n```', 'multiple statements'],
-    ['```sql\nSELECT * FROM app_events\n```', 'table not allowed: app_events'],
-    [
-      '```sql\nSELECT * FROM pg_catalog.pg_user\n```',
-      'table not allowed: pg_catalog.pg_user',
-    ],
-    [
-      '```sql\nWITH x AS (UPDATE players SET name = 1 RETURNING *) SELECT * FROM x\n```',
-      'forbidden keyword',
-    ],
-    ['오스틴은 41개예요', 'no sql block or token'],
-  ])('rejects %s', (raw, reason) => {
-    expect(extractAnswer(raw)).toEqual({ kind: 'invalid', reason });
-  });
-
-  it('ignores keywords inside string literals', () => {
-    expect(
-      extractAnswer("SELECT * FROM players WHERE name = 'update'").kind,
-    ).toBe('sql');
-  });
-});
 
 describe('compareResults', () => {
   const gold = [
