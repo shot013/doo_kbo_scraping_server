@@ -49,6 +49,15 @@ function emptyTeamPage(name: string): string {
   return $.html();
 }
 
+/** 표본 페이지의 시즌 드롭다운 선택을 바꿔 그 시즌을 고른 응답처럼 만든다. */
+function showSeason(html: string, seasonYear: number): string {
+  const $ = cheerio.load(html);
+  const select = $('select[name$="ddlSeason$ddlSeason"]');
+  select.find('option').removeAttr('selected');
+  select.find(`option[value="${seasonYear}"]`).attr('selected', 'selected');
+  return $.html();
+}
+
 function row(teamCode: string, playerName: string, games: number, rank = 1) {
   return { teamCode, playerName, games, rank };
 }
@@ -309,12 +318,13 @@ describe('SeasonStatsScraper.scrapeBatting', () => {
         );
         const isPage2 = body.get('__EVENTTARGET')?.endsWith('btnNo2') ?? false;
         const team = body.get(`${FORM_PREFIX}ddlTeam$ddlTeam`);
+        const season = body.get(`${FORM_PREFIX}ddlSeason$ddlSeason`);
         const html =
           team && team !== 'LG'
             ? emptyTeamPage(page1)
             : fixture(isPage2 ? page2 : page1);
         return Promise.resolve(
-          new Response(html, {
+          new Response(season === '2025' ? showSeason(html, 2025) : html, {
             status: 200,
             headers: { 'set-cookie': 'ASP.NET_SessionId=abc; path=/' },
           }),
@@ -357,6 +367,27 @@ describe('SeasonStatsScraper.scrapeBatting', () => {
     expect(teamPost[1]).toMatchObject({
       headers: { Cookie: 'ASP.NET_SessionId=abc' },
     });
+  });
+
+  it('지난 시즌은 시즌 드롭다운을 먼저 postback하고 그 폼 상태로 팀을 고른다', async () => {
+    const scraper = new SeasonStatsScraper();
+
+    const stats = await scraper.scrapeBatting(2025);
+
+    // 페이지마다 GET 1번 + 시즌 postback 1번 + 팀 필터 10번 + LG 둘째 쪽 1번
+    expect(fetchMock).toHaveBeenCalledTimes(3 * 13);
+    expect(stats).toHaveLength(31);
+    const seasonPost = new URLSearchParams(
+      (fetchMock.mock.calls[1] as [string, { body: string }])[1].body,
+    );
+    expect(seasonPost.get('__EVENTTARGET')).toBe(
+      `${FORM_PREFIX}ddlSeason$ddlSeason`,
+    );
+    expect(seasonPost.get(`${FORM_PREFIX}ddlSeason$ddlSeason`)).toBe('2025');
+    const teamPost = new URLSearchParams(
+      (fetchMock.mock.calls[2] as [string, { body: string }])[1].body,
+    );
+    expect(teamPost.get(`${FORM_PREFIX}ddlSeason$ddlSeason`)).toBe('2025');
   });
 
   it('페이지의 시즌이 요청 시즌과 다르면 저장하지 않도록 실패한다', async () => {
