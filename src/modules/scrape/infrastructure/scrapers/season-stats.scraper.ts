@@ -125,30 +125,36 @@ type RowParser<T> = (cells: string[]) => T;
  * 한 쪽에 30명까지라 쪽 번호(ucPager) postback으로 나머지 쪽도 받는다 (KAN-163). 이 경우
  * `rank`는 리그 전체 순위가 아니라 각 팀 내에서의 나열 순서를 의미한다.
  *
- * 요청은 모두 차례로 보내고 사이에 1초를 쉰다. 실패한 요청은 3초 뒤 한 번 더 보낸다.
+ * 요청은 모두 차례로 보내고 사이에 1초(수동 수집은 `requestDelayMs`)를 쉰다. 실패한 요청은 3초 뒤 한 번 더 보낸다.
  */
 @Injectable()
 export class SeasonStatsScraper {
   private readonly logger = new Logger(SeasonStatsScraper.name);
 
-  async scrapeBatting(seasonYear: number): Promise<ScrapedSeasonBattingStat[]> {
+  async scrapeBatting(
+    seasonYear: number,
+    requestDelayMs = REQUEST_DELAY_MS,
+  ): Promise<ScrapedSeasonBattingStat[]> {
     const basicRows = await this.scrapeAllTeams(
       SEASON_HITTER_SOURCE_URL,
       seasonYear,
       'season batting',
       parseBattingBasicCells,
+      requestDelayMs,
     );
     const detailRows = await this.scrapeAllTeams(
       SEASON_HITTER_DETAIL_SOURCE_URL,
       seasonYear,
       'season batting detail',
       parseBattingDetailCells,
+      requestDelayMs,
     );
     const runningRows = await this.scrapeAllTeams(
       SEASON_RUNNER_SOURCE_URL,
       seasonYear,
       'season running',
       parseRunningCells,
+      requestDelayMs,
     );
 
     const basic = dedupeByStatKey(basicRows, (kept, dropped) =>
@@ -167,12 +173,14 @@ export class SeasonStatsScraper {
 
   async scrapePitching(
     seasonYear: number,
+    requestDelayMs = REQUEST_DELAY_MS,
   ): Promise<ScrapedSeasonPitchingStat[]> {
     const rows = await this.scrapeAllTeams(
       SEASON_PITCHER_SOURCE_URL,
       seasonYear,
       'season pitching',
       parsePitchingCells,
+      requestDelayMs,
     );
     this.logger.log(`Scraped ${rows.length} season pitching stat rows`);
     return dedupeByStatKey(rows, (kept, dropped) =>
@@ -200,15 +208,16 @@ export class SeasonStatsScraper {
     seasonYear: number,
     kind: string,
     parse: RowParser<T>,
+    requestDelayMs: number,
   ): Promise<T[]> {
     const rows: T[] = [];
-    // 앞 페이지(또는 앞의 타자 수집)의 마지막 요청과도 1초를 띄운다.
-    await delay(REQUEST_DELAY_MS);
+    // 앞 페이지(또는 앞의 타자 수집)의 마지막 요청과도 같은 만큼 띄운다.
+    await delay(requestDelayMs);
     const first = await this.openForm(url, kind);
     let $start = first.$;
     // 지난 시즌(백필)은 시즌 드롭다운을 먼저 postback해 그 시즌의 폼 상태를 받는다.
     if (selectedSeason($start, SEASON_STATS_SEASON_SELECT_ID) !== seasonYear) {
-      await delay(REQUEST_DELAY_MS);
+      await delay(requestDelayMs);
       $start = await this.postback(
         url,
         buildPostbackForm($start, `${FORM_PREFIX}ddlSeason$ddlSeason`, {
@@ -221,7 +230,7 @@ export class SeasonStatsScraper {
     }
 
     for (const team of KBO_TEAMS) {
-      await delay(REQUEST_DELAY_MS);
+      await delay(requestDelayMs);
       let $ = await this.postback(
         url,
         buildPostbackForm($start, `${FORM_PREFIX}ddlTeam$ddlTeam`, {
@@ -237,7 +246,7 @@ export class SeasonStatsScraper {
 
       const pageTargets = findPageTargets($).slice(0, MAX_PAGES_PER_TEAM - 1);
       for (const target of pageTargets) {
-        await delay(REQUEST_DELAY_MS);
+        await delay(requestDelayMs);
         $ = await this.postback(
           url,
           buildPostbackForm($, target, {}),
