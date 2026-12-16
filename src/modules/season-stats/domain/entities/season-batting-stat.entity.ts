@@ -19,6 +19,17 @@ export interface SeasonBattingStatProps {
   rbi: number;
   sacrificeHits: number;
   sacrificeFlies: number;
+  walks: number | null;
+  intentionalWalks: number | null;
+  hitByPitch: number | null;
+  strikeouts: number | null;
+  groundedIntoDoublePlays: number | null;
+  sluggingPct: string | null;
+  onBasePct: string | null;
+  ops: string | null;
+  scoringPositionAvg: string | null;
+  stolenBases: number | null;
+  caughtStealing: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -44,6 +55,17 @@ export class SeasonBattingStat {
   readonly rbi: number;
   readonly sacrificeHits: number;
   readonly sacrificeFlies: number;
+  readonly walks: number | null;
+  readonly intentionalWalks: number | null;
+  readonly hitByPitch: number | null;
+  readonly strikeouts: number | null;
+  readonly groundedIntoDoublePlays: number | null;
+  readonly sluggingPct: string | null;
+  readonly onBasePct: string | null;
+  readonly ops: string | null;
+  readonly scoringPositionAvg: string | null;
+  readonly stolenBases: number | null;
+  readonly caughtStealing: number | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 

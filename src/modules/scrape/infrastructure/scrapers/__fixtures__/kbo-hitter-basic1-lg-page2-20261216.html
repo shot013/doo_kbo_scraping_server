@@ -1,0 +1,291 @@
+<!-- KBO record page, team=LG, regular season 2026, fetched 2026-12-16 via chore/ops-run; ASP.NET state values shortened, season options trimmed -->
+<html>
+  <body>
+    <form>
+      <input type="hidden" name="__EVENTTARGET" id="__EVENTTARGET" value="" />
+      <input
+        type="hidden"
+        name="__EVENTARGUMENT"
+        id="__EVENTARGUMENT"
+        value=""
+      />
+      <input type="hidden" name="__LASTFOCUS" id="__LASTFOCUS" value="" />
+      <input
+        type="hidden"
+        name="__VIEWSTATE"
+        id="__VIEWSTATE"
+        value="VIEWSTATE-fixture"
+      />
+      <input
+        type="hidden"
+        name="__VIEWSTATEGENERATOR"
+        id="__VIEWSTATEGENERATOR"
+        value="548A76F2"
+      />
+      <input
+        type="hidden"
+        name="__EVENTVALIDATION"
+        id="__EVENTVALIDATION"
+        value="EVENTVALIDATION-fixture"
+      />
+      <input
+        type="hidden"
+        name="ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$hfPage"
+        id="cphContents_cphContents_cphContents_hfPage"
+        value="2"
+      />
+      <input
+        type="hidden"
+        name="ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$hfOrderByCol"
+        id="cphContents_cphContents_cphContents_hfOrderByCol"
+        value="HRA_RT"
+      />
+      <input
+        type="hidden"
+        name="ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$hfOrderBy"
+        id="cphContents_cphContents_cphContents_hfOrderBy"
+        value="DESC"
+      />
+      <select
+        name="ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ddlSeason$ddlSeason"
+        id="cphContents_cphContents_cphContents_ddlSeason_ddlSeason"
+      >
+        <option value="2024">2024</option>
+        <option value="2025">2025</option>
+        <option selected="selected" value="2026">2026</option>
+        <option value="9999">전체</option>
+      </select>
+      <select
+        name="ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ddlSeries$ddlSeries"
+        id="cphContents_cphContents_cphContents_ddlSeries_ddlSeries"
+      >
+        <option selected="selected" value="0">KBO 정규시즌</option>
+        <option value="1">KBO 시범경기</option>
+        <option value="4">KBO 와일드카드</option>
+        <option value="3">KBO 준플레이오프</option>
+        <option value="5">KBO 플레이오프</option>
+        <option value="7">KBO 한국시리즈</option>
+      </select>
+      <select
+        name="ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ddlTeam$ddlTeam"
+        id="cphContents_cphContents_cphContents_ddlTeam_ddlTeam"
+      >
+        <option value="">팀 선택</option>
+        <option value="SS">삼성</option>
+        <option value="KT">KT</option>
+        <option value="HT">KIA</option>
+        <option selected="selected" value="LG">LG</option>
+        <option value="OB">두산</option>
+        <option value="SK">SSG</option>
+        <option value="LT">롯데</option>
+        <option value="NC">NC</option>
+        <option value="HH">한화</option>
+        <option value="WO">키움</option>
+      </select>
+      <table
+        class="tData01 tt"
+        cellspacing="0"
+        cellpadding="0"
+        summary="선수 기본기록으로 경기,타석,타수,득점,안타,2루타, 3루타 등을 표시합니다"
+      >
+        <colgroup>
+          <col width="50" />
+          <col width="80" />
+          <col width="50" />
+          <col width="70" />
+          <col width="70" />
+          <col width="70" />
+          <col width="70" />
+          <col width="70" />
+          <col width="70" />
+          <col width="70" />
+          <col width="70" />
+          <col width="70" />
+          <col width="70" />
+          <col width="70" />
+          <col width="60" />
+          <col width="60" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>순위</th>
+            <th>선수명</th>
+            <th>팀명</th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('HRA_RT');"
+                title="타율"
+                >AVG</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('GAME_CN');"
+                title="경기"
+                >G</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('PA_CN');"
+                title="타석"
+                >PA</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('AB_CN');"
+                title="타수"
+                >AB</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('RUN_CN');"
+                title="득점"
+                >R</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('HIT_CN');"
+                title="안타"
+                >H</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('H2_CN');"
+                title="2루타"
+                >2B</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('H3_CN');"
+                title="3루타"
+                >3B</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('HR_CN');"
+                title="홈런"
+                >HR</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('TB_CN');"
+                title="루타"
+                >TB</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('RBI_CN');"
+                title="타점"
+                >RBI</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('SH_CN');"
+                title="희생번트"
+                >SAC</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('SF_CN');"
+                title="희생플라이"
+                >SF</a
+              >
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>19</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=50108"
+                >함창건</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="HRA_RT">0.000</td>
+            <td data-id="GAME_CN">1</td>
+            <td data-id="PA_CN">3</td>
+            <td data-id="AB_CN">3</td>
+            <td data-id="RUN_CN">0</td>
+            <td data-id="HIT_CN">0</td>
+            <td data-id="H2_CN">0</td>
+            <td data-id="H3_CN">0</td>
+            <td data-id="HR_CN">0</td>
+            <td data-id="TB_CN">0</td>
+            <td data-id="RBI_CN">0</td>
+            <td data-id="SH_CN">0</td>
+            <td data-id="SF_CN">0</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="paging">
+        <a
+          id="cphContents_cphContents_cphContents_ucPager_btnFirst"
+          title="첫 페이지로 이동"
+          href="javascript:__doPostBack('ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ucPager$btnFirst','')"
+          ><img
+            src="//6ptotvmi5753.edge.naverncp.com/KBO_IMAGE/KBOHome/resources/images/common/btn_paging_first.gif"
+            alt="처음으로"
+        /></a>
+
+        <a
+          id="cphContents_cphContents_cphContents_ucPager_btnNo1"
+          href="javascript:__doPostBack('ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ucPager$btnNo1','')"
+          >1</a
+        >
+        <a
+          id="cphContents_cphContents_cphContents_ucPager_btnNo2"
+          class="on"
+          href="javascript:__doPostBack('ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ucPager$btnNo2','')"
+          >2</a
+        >
+
+        <a
+          id="cphContents_cphContents_cphContents_ucPager_btnLast"
+          title="마지막 페이지로 이동"
+          href="javascript:__doPostBack('ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ucPager$btnLast','')"
+          ><img
+            src="//6ptotvmi5753.edge.naverncp.com/KBO_IMAGE/KBOHome/resources/images/common/btn_paging_last.gif"
+            alt="맨끝으로"
+        /></a>
+      </div>
+    </form>
+  </body>
+</html>

@@ -1,0 +1,717 @@
+<!-- KBO record page, team=LG, regular season 2026, fetched 2026-12-16 via chore/ops-run; ASP.NET state values shortened, season options trimmed -->
+<html>
+  <body>
+    <form>
+      <input type="hidden" name="__EVENTTARGET" id="__EVENTTARGET" value="" />
+      <input
+        type="hidden"
+        name="__EVENTARGUMENT"
+        id="__EVENTARGUMENT"
+        value=""
+      />
+      <input type="hidden" name="__LASTFOCUS" id="__LASTFOCUS" value="" />
+      <input
+        type="hidden"
+        name="__VIEWSTATE"
+        id="__VIEWSTATE"
+        value="VIEWSTATE-fixture"
+      />
+      <input
+        type="hidden"
+        name="__VIEWSTATEGENERATOR"
+        id="__VIEWSTATEGENERATOR"
+        value="B821A337"
+      />
+      <input
+        type="hidden"
+        name="__EVENTVALIDATION"
+        id="__EVENTVALIDATION"
+        value="EVENTVALIDATION-fixture"
+      />
+      <input
+        type="hidden"
+        name="ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$hfPage"
+        id="cphContents_cphContents_cphContents_hfPage"
+        value="1"
+      />
+      <input
+        type="hidden"
+        name="ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$hfOrderByCol"
+        id="cphContents_cphContents_cphContents_hfOrderByCol"
+        value="SB_CN"
+      />
+      <input
+        type="hidden"
+        name="ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$hfOrderBy"
+        id="cphContents_cphContents_cphContents_hfOrderBy"
+        value="DESC"
+      />
+      <select
+        name="ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ddlSeason$ddlSeason"
+        id="cphContents_cphContents_cphContents_ddlSeason_ddlSeason"
+      >
+        <option value="2024">2024</option>
+        <option value="2025">2025</option>
+        <option selected="selected" value="2026">2026</option>
+      </select>
+      <select
+        name="ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ddlSeries$ddlSeries"
+        id="cphContents_cphContents_cphContents_ddlSeries_ddlSeries"
+      >
+        <option selected="selected" value="0">KBO 정규시즌</option>
+        <option value="1">KBO 시범경기</option>
+        <option value="4">KBO 와일드카드</option>
+        <option value="3">KBO 준플레이오프</option>
+        <option value="5">KBO 플레이오프</option>
+        <option value="7">KBO 한국시리즈</option>
+      </select>
+      <select
+        name="ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ddlTeam$ddlTeam"
+        id="cphContents_cphContents_cphContents_ddlTeam_ddlTeam"
+      >
+        <option value="">팀 선택</option>
+        <option value="SS">삼성</option>
+        <option value="KT">KT</option>
+        <option value="HT">KIA</option>
+        <option selected="selected" value="LG">LG</option>
+        <option value="OB">두산</option>
+        <option value="SK">SSG</option>
+        <option value="LT">롯데</option>
+        <option value="NC">NC</option>
+        <option value="HH">한화</option>
+        <option value="WO">키움</option>
+      </select>
+      <table
+        class="tData01 tt"
+        cellspacing="0"
+        cellpadding="0"
+        summary="선수 주루기록으로 순위,선수명,팀명,경기,도루시도,도루성공,도루실패,도루성공률,주루사,견제사를 표시합니다"
+      >
+        <colgroup>
+          <col width="80" />
+          <col width="120" />
+          <col width="80" />
+          <col width="80" />
+          <col width="80" />
+          <col width="80" />
+          <col width="80" />
+          <col width="80" />
+          <col width="80" />
+          <col width="80" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>순위</th>
+            <th>선수명</th>
+            <th>팀명</th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('GAME_CN');"
+                title="경기"
+                >G</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('SBA_CN');"
+                title="도루시도"
+                >SBA</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('SB_CN');"
+                title="도루성공"
+                >SB</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('CS_CN');"
+                title="도루실패"
+                >CS</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('SB_RT');"
+                title="도루성공률"
+                >SB%</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('RO_CN');"
+                title="주루사"
+                >OOB</a
+              >
+            </th>
+            <th>
+              <a
+                onmouseenter="tooltip(this)"
+                onmouseout="hideTip()"
+                href="javascript:sort('POFF_CN');"
+                title="견제사"
+                >PKO</a
+              >
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=62415"
+                >박해민</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">144</td>
+            <td data-id="SBA_CN">59</td>
+            <td data-id="SB_CN">42</td>
+            <td data-id="CS_CN">17</td>
+            <td data-id="SB_RT">71.2</td>
+            <td data-id="RO_CN">5</td>
+            <td data-id="POFF_CN">1</td>
+          </tr>
+
+          <tr>
+            <td>2</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=65207"
+                >신민재</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">138</td>
+            <td data-id="SBA_CN">14</td>
+            <td data-id="SB_CN">12</td>
+            <td data-id="CS_CN">2</td>
+            <td data-id="SB_RT">85.7</td>
+            <td data-id="RO_CN">2</td>
+            <td data-id="POFF_CN">1</td>
+          </tr>
+
+          <tr>
+            <td>3</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=69100"
+                >구본혁</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">135</td>
+            <td data-id="SBA_CN">8</td>
+            <td data-id="SB_CN">7</td>
+            <td data-id="CS_CN">1</td>
+            <td data-id="SB_RT">87.5</td>
+            <td data-id="RO_CN">4</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>4</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=52103"
+                >최원영</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">60</td>
+            <td data-id="SBA_CN">8</td>
+            <td data-id="SB_CN">6</td>
+            <td data-id="CS_CN">2</td>
+            <td data-id="SB_RT">75.0</td>
+            <td data-id="RO_CN">2</td>
+            <td data-id="POFF_CN">1</td>
+          </tr>
+
+          <tr>
+            <td>5</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=53123"
+                >오스틴</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">144</td>
+            <td data-id="SBA_CN">7</td>
+            <td data-id="SB_CN">5</td>
+            <td data-id="CS_CN">2</td>
+            <td data-id="SB_RT">71.4</td>
+            <td data-id="RO_CN">6</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>5</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=50054"
+                >천성호</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">97</td>
+            <td data-id="SBA_CN">6</td>
+            <td data-id="SB_CN">5</td>
+            <td data-id="CS_CN">1</td>
+            <td data-id="SB_RT">83.3</td>
+            <td data-id="RO_CN">1</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>7</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=79109"
+                >오지환</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">126</td>
+            <td data-id="SBA_CN">7</td>
+            <td data-id="SB_CN">4</td>
+            <td data-id="CS_CN">3</td>
+            <td data-id="SB_RT">57.1</td>
+            <td data-id="RO_CN">3</td>
+            <td data-id="POFF_CN">2</td>
+          </tr>
+
+          <tr>
+            <td>8</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=66108"
+                >홍창기</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">128</td>
+            <td data-id="SBA_CN">5</td>
+            <td data-id="SB_CN">3</td>
+            <td data-id="CS_CN">2</td>
+            <td data-id="SB_RT">60.0</td>
+            <td data-id="RO_CN">2</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>9</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=68119"
+                >문성주</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">76</td>
+            <td data-id="SBA_CN">4</td>
+            <td data-id="SB_CN">2</td>
+            <td data-id="CS_CN">2</td>
+            <td data-id="SB_RT">50.0</td>
+            <td data-id="RO_CN">1</td>
+            <td data-id="POFF_CN">1</td>
+          </tr>
+
+          <tr>
+            <td>9</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=68110"
+                >송찬의</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">118</td>
+            <td data-id="SBA_CN">2</td>
+            <td data-id="SB_CN">2</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">100</td>
+            <td data-id="RO_CN">4</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>9</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=51100"
+                >이영빈</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">70</td>
+            <td data-id="SBA_CN">3</td>
+            <td data-id="SB_CN">2</td>
+            <td data-id="CS_CN">1</td>
+            <td data-id="SB_RT">66.7</td>
+            <td data-id="RO_CN">1</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>12</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=79365"
+                >박동원</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">128</td>
+            <td data-id="SBA_CN">4</td>
+            <td data-id="SB_CN">1</td>
+            <td data-id="CS_CN">3</td>
+            <td data-id="SB_RT">25.0</td>
+            <td data-id="RO_CN">3</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=53103"
+                >강민균</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">7</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=64793"
+                >김민수</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">4</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=69105"
+                >김성진</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">4</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=55167"
+                >김영우</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">2</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=66162"
+                >김주성</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">1</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=54166"
+                >김현종</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">23</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=69102"
+                >문보경</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">108</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">2</td>
+            <td data-id="POFF_CN">1</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=52121"
+                >문정빈</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">91</td>
+            <td data-id="SBA_CN">1</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">1</td>
+            <td data-id="SB_RT">0.0</td>
+            <td data-id="RO_CN">2</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=55121"
+                >박시원</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">2</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=54156"
+                >손용준</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">12</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=67143"
+                >손주영</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">2</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=56165"
+                >양우진</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">1</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=51526"
+                >우강훈</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">1</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=68106"
+                >이재원</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">60</td>
+            <td data-id="SBA_CN">1</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">1</td>
+            <td data-id="SB_RT">0.0</td>
+            <td data-id="RO_CN">2</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=69134"
+                >이정용</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">1</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=52154"
+                >이주헌</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">76</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">1</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=63950"
+                >장현식</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">1</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+
+          <tr>
+            <td>13</td>
+            <td>
+              <a href="/Record/Player/HitterDetail/Basic.aspx?playerId=52149"
+                >조원태</a
+              >
+            </td>
+            <td>LG</td>
+            <td data-id="GAME_CN">1</td>
+            <td data-id="SBA_CN">0</td>
+            <td data-id="SB_CN">0</td>
+            <td data-id="CS_CN">0</td>
+            <td data-id="SB_RT">-</td>
+            <td data-id="RO_CN">0</td>
+            <td data-id="POFF_CN">0</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="paging">
+        <a
+          id="cphContents_cphContents_cphContents_ucPager_btnFirst"
+          title="첫 페이지로 이동"
+          href="javascript:__doPostBack('ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ucPager$btnFirst','')"
+          ><img
+            src="//6ptotvmi5753.edge.naverncp.com/KBO_IMAGE/KBOHome/resources/images/common/btn_paging_first.gif"
+            alt="처음으로"
+        /></a>
+
+        <a
+          id="cphContents_cphContents_cphContents_ucPager_btnNo1"
+          class="on"
+          href="javascript:__doPostBack('ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ucPager$btnNo1','')"
+          >1</a
+        >
+        <a
+          id="cphContents_cphContents_cphContents_ucPager_btnNo2"
+          href="javascript:__doPostBack('ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ucPager$btnNo2','')"
+          >2</a
+        >
+
+        <a
+          id="cphContents_cphContents_cphContents_ucPager_btnLast"
+          title="마지막 페이지로 이동"
+          href="javascript:__doPostBack('ctl00$ctl00$ctl00$cphContents$cphContents$cphContents$ucPager$btnLast','')"
+          ><img
+            src="//6ptotvmi5753.edge.naverncp.com/KBO_IMAGE/KBOHome/resources/images/common/btn_paging_last.gif"
+            alt="맨끝으로"
+        /></a>
+      </div>
+    </form>
+  </body>
+</html>
