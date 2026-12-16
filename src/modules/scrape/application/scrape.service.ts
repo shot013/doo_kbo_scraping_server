@@ -52,8 +52,10 @@ import {
   RosterScraper,
 } from '../infrastructure/scrapers/roster.scraper';
 import {
+  SEASON_HITTER_DETAIL_SOURCE_URL,
   SEASON_HITTER_SOURCE_URL,
   SEASON_PITCHER_SOURCE_URL,
+  SEASON_RUNNER_SOURCE_URL,
   SeasonStatsScraper,
 } from '../infrastructure/scrapers/season-stats.scraper';
 import {
@@ -449,14 +451,20 @@ export class ScrapeService {
 
   async scrapeSeasonStats(seasonYear: number): Promise<ScrapeSummary> {
     const sourceName = 'kbo-season-stats';
-    const targetUrl = `${SEASON_HITTER_SOURCE_URL}, ${SEASON_PITCHER_SOURCE_URL}`;
+    const targetUrl = [
+      SEASON_HITTER_SOURCE_URL,
+      SEASON_HITTER_DETAIL_SOURCE_URL,
+      SEASON_RUNNER_SOURCE_URL,
+      SEASON_PITCHER_SOURCE_URL,
+    ].join(', ');
     const startedAt = Date.now();
 
     try {
-      const [scrapedBatting, scrapedPitching] = await Promise.all([
-        this.seasonStatsScraper.scrapeBatting(seasonYear),
-        this.seasonStatsScraper.scrapePitching(seasonYear),
-      ]);
+      // 같은 사이트에 요청을 겹쳐 보내지 않도록 타자와 투수를 차례로 받는다.
+      const scrapedBatting =
+        await this.seasonStatsScraper.scrapeBatting(seasonYear);
+      const scrapedPitching =
+        await this.seasonStatsScraper.scrapePitching(seasonYear);
       if (scrapedBatting.length === 0 && scrapedPitching.length === 0) {
         throw new Error('No season stats scraped from source');
       }
@@ -502,6 +510,17 @@ export class ScrapeService {
             rbi: item.rbi,
             sacrificeHits: item.sacrificeHits,
             sacrificeFlies: item.sacrificeFlies,
+            walks: item.walks,
+            intentionalWalks: item.intentionalWalks,
+            hitByPitch: item.hitByPitch,
+            strikeouts: item.strikeouts,
+            groundedIntoDoublePlays: item.groundedIntoDoublePlays,
+            sluggingPct: item.sluggingPct,
+            onBasePct: item.onBasePct,
+            ops: item.ops,
+            scoringPositionAvg: item.scoringPositionAvg,
+            stolenBases: item.stolenBases,
+            caughtStealing: item.caughtStealing,
             createdAt: now,
             updatedAt: now,
           }),

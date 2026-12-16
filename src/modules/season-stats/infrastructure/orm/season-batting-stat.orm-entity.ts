@@ -77,6 +77,68 @@ export class SeasonBattingStatOrmEntity {
   @Column({ name: 'sacrifice_flies', type: 'smallint' })
   sacrificeFlies: number;
 
+  // 아래는 KBO 기록실 Basic2·주루 페이지 값 (KAN-163). 그 전 행과 찾지 못한 선수는 null.
+  @Column({ name: 'walks', type: 'smallint', nullable: true })
+  walks: number | null;
+
+  @Column({ name: 'intentional_walks', type: 'smallint', nullable: true })
+  intentionalWalks: number | null;
+
+  @Column({ name: 'hit_by_pitch', type: 'smallint', nullable: true })
+  hitByPitch: number | null;
+
+  @Column({ name: 'strikeouts', type: 'smallint', nullable: true })
+  strikeouts: number | null;
+
+  @Column({
+    name: 'grounded_into_double_plays',
+    type: 'smallint',
+    nullable: true,
+  })
+  groundedIntoDoublePlays: number | null;
+
+  @Column({
+    name: 'slugging_pct',
+    type: 'decimal',
+    precision: 5,
+    scale: 3,
+    nullable: true,
+  })
+  sluggingPct: string | null;
+
+  @Column({
+    name: 'on_base_pct',
+    type: 'decimal',
+    precision: 4,
+    scale: 3,
+    nullable: true,
+  })
+  onBasePct: string | null;
+
+  @Column({
+    name: 'ops',
+    type: 'decimal',
+    precision: 5,
+    scale: 3,
+    nullable: true,
+  })
+  ops: string | null;
+
+  @Column({
+    name: 'scoring_position_avg',
+    type: 'decimal',
+    precision: 4,
+    scale: 3,
+    nullable: true,
+  })
+  scoringPositionAvg: string | null;
+
+  @Column({ name: 'stolen_bases', type: 'smallint', nullable: true })
+  stolenBases: number | null;
+
+  @Column({ name: 'caught_stealing', type: 'smallint', nullable: true })
+  caughtStealing: number | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 
