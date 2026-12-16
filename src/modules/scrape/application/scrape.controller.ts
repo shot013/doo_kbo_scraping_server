@@ -11,6 +11,12 @@ import { ScrapeGamePreviewRequestDto } from './dto/scrape-game-preview-request.d
 import { ScrapeGameStatsRequestDto } from './dto/scrape-game-stats-request.dto';
 import { ScrapeRequestDto } from './dto/scrape-request.dto';
 import { ScrapeRosterRequestDto } from './dto/scrape-roster-request.dto';
+import {
+  MAX_REQUEST_DELAY_MS,
+  MIN_REQUEST_DELAY_MS,
+  parseRequestDelayMs,
+  ScrapeSeasonStatsRequestDto,
+} from './dto/scrape-season-stats-request.dto';
 import { PlayerMovementScrapeService } from './player-movement-scrape.service';
 import { ScrapeService, ScrapeSummary } from './scrape.service';
 
@@ -49,10 +55,17 @@ export class ScrapeController {
 
   @Post('season-stats')
   async scrapeSeasonStats(
-    @Body() body?: ScrapeRequestDto,
+    @Body() body?: ScrapeSeasonStatsRequestDto,
   ): Promise<ScrapeSummary> {
+    const requestDelayMs = parseRequestDelayMs(body?.requestDelayMs);
+    if (requestDelayMs === null) {
+      throw new BadRequestException(
+        `requestDelayMs must be an integer between ${MIN_REQUEST_DELAY_MS} and ${MAX_REQUEST_DELAY_MS}`,
+      );
+    }
     return this.scrapeService.scrapeSeasonStats(
       await this.seasonService.resolveSeasonYear(body?.seasonYear),
+      requestDelayMs,
     );
   }
 
