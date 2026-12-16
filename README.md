@@ -52,11 +52,11 @@ flowchart LR
 
 ## API
 
-API는 전역 prefix 없이 59개입니다. 앱이 쓰는 조회 API와 `POST /app-events`는 인증 없이 열려 있고, `/admin/*`와 `POST /scrape/*`는 관리자 로그인 토큰이나 서버 내부 운영 키가 있어야 합니다.
+API는 전역 prefix 없이 62개입니다. 앱이 쓰는 조회 API와 `POST /app-events`, `POST /ask-record`는 인증 없이 열려 있고, `/admin/*`와 `POST /scrape/*`는 관리자 로그인 토큰이나 서버 내부 운영 키가 있어야 합니다.
 
 | 구분 | 개수 | 대표 엔드포인트 |
 | --- | --- | --- |
-| 앱용 | 19 | `GET /games`, `GET /standings`, `GET /players/:id`, `GET /game-summaries/:gameId`, `GET /player-movements`, `GET /app-notices/active`, `POST /app-events` |
+| 앱용 | 22 | `GET /games`, `GET /standings`, `GET /players/:id`, `GET /game-summaries/:gameId`, `GET /player-movements`, `GET /app-notices/active`, `POST /app-events`, `POST /ask-record` |
 | 관리자용 | 29 | `POST /admin/auth/login`, `GET /admin/overview`, `GET /admin/server/endpoints`, `GET /admin/scrape/status`, `GET /admin/db/queries`, `GET /admin/app/screens`, `POST /admin/app-notices` |
 | 수집·운영용 | 11 | `POST /scrape/games`, `POST /scrape/play-by-play`, `POST /scrape/game-stats/backfill`, `GET /scrape-source-health` |
 
@@ -129,6 +129,10 @@ cp .env.example .env
 | `DB_DATABASE` | Postgres 데이터베이스명 | `doo_kbo` |
 | `DB_SYNCHRONIZE` | TypeORM synchronize 여부 (운영에서는 `false` 유지) | `false` |
 | `DB_LOGGING` | TypeORM 쿼리 로깅 여부 | `false` |
+| `ANTHROPIC_API_KEY` | 기록 질문의 Claude 호출 키. 운영은 Admin Setup이 GitHub 시크릿에서 넣는다 | 없음 (없으면 Claude 모델을 건너뜀) |
+| `ASK_RECORD_DB_PASSWORD` | 기록 질문 읽기 전용 계정 `ask_record_reader`의 비밀번호. 운영은 Admin Setup이 만든다 | 없음 (없으면 `POST /ask-record`가 503) |
+| `ASK_RECORD_IP_LIMIT_PER_MINUTE`, `ASK_RECORD_INSTALL_DAILY_LIMIT`, `ASK_RECORD_GLOBAL_DAILY_LIMIT` | 기록 질문 횟수 한도(IP 1분, 설치 하루, 전체 하루). 0이나 빈 값은 제한 없음 | 없음 (제한 없음) |
+| `LOCAL_SQL_MODEL_URL`, `LOCAL_SQL_MODEL_NAME`, `LOCAL_SQL_MODEL_AUTH` | 기록 질문의 로컬 SQL 모델(Ollama) 주소, 모델 이름, 터널 인증 헤더 값 | 없음 (없으면 Claude부터) |
 | `CHROMIUM_PATH` | Chromium/Chrome 실행 파일 경로. 로컬에서 네이버 스포츠 수집(`/scrape/games`의 보정, `/scrape/game-stats`, `/scrape/play-by-play`)을 돌릴 때만 필요 | 없음 (Docker 이미지는 `/usr/bin/chromium`) |
 
 ### 3. 로컬 Postgres 실행 (Docker)
@@ -176,7 +180,7 @@ npm run test           # 전체 테스트
 
 응답 형식은 컨트롤러 참고 (별도 global prefix 없음). 목록 API는 페이지네이션 공통 응답 `{ data, total, page, limit, totalPages }`을 사용하며, `page`/`limit` 기본값은 각각 `1`/`20` (`limit` 최대 `100`), `sortOrder` 기본값은 `ASC`.
 
-**관리자 인증**: `/admin/*`(로그인 제외), `POST /scrape/*`, `GET /scrape-source-health`는 `Authorization: Bearer <토큰>`(관리자 로그인) 또는 `X-Admin-Key: <운영 키>`(서버 `.env`의 `ADMIN_API_KEY`, 서버 안 호출용)가 있어야 하고 없으면 401입니다. 앱이 쓰는 조회 API(`GET /app-notices/active` 포함)와 `POST /app-events`는 인증 없이 열려 있습니다. CORS는 `ADMIN_WEB_ORIGINS`에 적은 관리자 웹 주소만 허용합니다.
+**관리자 인증**: `/admin/*`(로그인 제외), `POST /scrape/*`, `GET /scrape-source-health`는 `Authorization: Bearer <토큰>`(관리자 로그인) 또는 `X-Admin-Key: <운영 키>`(서버 `.env`의 `ADMIN_API_KEY`, 서버 안 호출용)가 있어야 하고 없으면 401입니다. 앱이 쓰는 조회 API(`GET /app-notices/active` 포함)와 `POST /app-events`, `/ask-record`는 인증 없이 열려 있습니다. CORS는 `ADMIN_WEB_ORIGINS`에 적은 관리자 웹 주소만 허용합니다.
 
 **현재 시즌**: `seasonYear`를 생략하면 현재 시즌을 씁니다(`src/modules/game/application/season.service.ts`). 현재 시즌은 정규시즌 개막 7일 전이 지난 가장 최근 시즌이라, 비시즌(1월~개막 전)에는 직전 시즌을 그대로 보여 줍니다. 일정이 하나도 없으면 KST 오늘의 연도를 쓰고, 서버 `.env`의 `CURRENT_SEASON_YEAR`(4자리 연도)가 있으면 그 값을 씁니다(비상용, 재시작 후 적용).
 
@@ -303,8 +307,8 @@ npm run test           # 전체 테스트
 | --- | --- | --- | --- | --- |
 | POST | `/scrape/games` | body: `seasonYear`(미지정 시 현재 시즌), `gameMonth`(`01`~`12`, 미지정 시 현재 KST 월) | 해당 월의 정규시즌·포스트시즌 경기 일정/결과 스크래핑 실행 | O (17시~다음날 1시 매 정시 — 현재 월. 추가로 경기 시간대에는 그 외 시각에도 매 정시 — 아래 참고) |
 | POST | `/scrape/game-previews` | body: `gameDate`(`YYYY-MM-DD`, 미지정 시 오늘) | 경기 시작 전(GAME_STATE_SC=1)인 정규시즌·포스트시즌 경기의 프리뷰(팀 전력비교/선발투수 매치업) 스크래핑 실행. 포스트시즌 경기는 그 시리즈(WC/준PO/PO/KS) 안의 기록만 담음 | O (매일 09:00 KST) |
-| POST | `/scrape/standings` | body: `seasonYear`(미지정 시 현재 시즌) | 순위표 스크래핑 실행 | O (시즌 중 17시~다음날 1시 매 정시, 비시즌 매일 17시). KBO 페이지의 시즌이 요청 시즌과 다르면 저장하지 않고 실패로 남김 |
-| POST | `/scrape/season-stats` | body: `seasonYear`(미지정 시 현재 시즌) | KBO 기록실의 정규시즌 타자(기본 1·2쪽, 주루)·투수 기록을 팀마다 모든 쪽까지 받아 `season_batting_stats`/`season_pitching_stats`에 저장 | O (시즌 중 17시~다음날 1시 매 정시, 비시즌 매일 17시). KBO 페이지의 시즌이 요청 시즌과 다르면 저장하지 않고 실패로 남김 |
+| POST | `/scrape/standings` | body: `seasonYear`(미지정 시 현재 시즌, 지난 시즌은 백필) | 순위표 스크래핑 실행 | O (시즌 중 17시~다음날 1시 매 정시, 비시즌 매일 17시). KBO 페이지의 시즌이 요청 시즌과 다르면 저장하지 않고 실패로 남김 |
+| POST | `/scrape/season-stats` | body: `seasonYear`(미지정 시 현재 시즌, 지난 시즌은 백필. 규정 판정에 그 시즌 순위가 필요하니 `/scrape/standings`를 먼저) | KBO 기록실의 정규시즌 타자(기본 1·2쪽, 주루)·투수 기록을 팀마다 모든 쪽까지 받아 `season_batting_stats`/`season_pitching_stats`에 저장 | O (시즌 중 17시~다음날 1시 매 정시, 비시즌 매일 17시). KBO 페이지의 시즌이 요청 시즌과 다르면 저장하지 않고 실패로 남김 |
 | POST | `/scrape/game-stats` | body: `gameId`(필수) | 특정 경기의 선수 기록 스크래핑 실행 (점수표는 저장하지 않음) | O (17시~다음날 1시, 매 정시 — 당일 경기 중 `IN_PROGRESS` 상태만 자동 대상. 종료 경기의 박스스코어는 `/scrape/play-by-play` 회차가 함께 저장) |
 | POST | `/scrape/game-stats/backfill` | body: `seasonYear`(미지정 시 현재 시즌) | 시즌 전체 `FINISHED` 경기의 박스스코어를 재스크랩(upsert)해 백필 | X (일회성/수동 트리거) |
 | POST | `/scrape/roster` | body: `teamCode`(미지정 시 전체 팀) | 팀 로스터(포지션/등번호/출신교) 스크래핑 실행 | O (매일 18:00 KST) |
@@ -347,6 +351,21 @@ npm run test           # 전체 테스트
 - `status`(지금 시각 기준 계산): `ended`(종료 지남, 켜짐과 무관) > `off`(꺼짐) > `scheduled`(시작 전) > `active`(노출 중)
 - 검증(400): `type` 세 값, `title` 공백 제거 후 1~30자, `message` 1~300자(줄바꿈 가능), `enabled` boolean, 시각은 ISO 8601 또는 null이고 `endsAt` > `startsAt`, 강제 업데이트는 `minVersion`(`숫자.숫자.숫자`) 필수이며 다른 종류의 `minVersion`은 null로 저장. 수정은 기존 값과 합친 결과로 검증하고, 알 수 없는 필드는 무시
 - 저장: `app_notices`. 삭제는 행을 지운다. 명세 원문은 지라 KAN-100 댓글
+
+### Ask Record (`src/modules/ask-record`) — 기록 질문
+
+| Method | Path | Query/Body | 설명 |
+| --- | --- | --- | --- |
+| POST | `/ask-record` | body: `installId`(UUID), `question`(공백 정리 후 1~100자) | 말로 묻는 기록 질문. 200 `{ status, answerId, question, answer, basis, columns: [{ label, type }], rows, hasMore, seasonRange }` |
+| POST | `/ask-record/:answerId/feedback` | body: `installId`(질문한 설치와 같아야 함), `rating`(`GOOD`\|`BAD`) | 답 평가. 204, 이미 평가했으면 409, 없는 답(또는 다른 설치)은 404 |
+| GET | `/ask-record/suggestions` | - | 추천 질문 `{ suggestions: string[], seasonRange }` (질문은 서버 상수, `seasonRange`는 읽기 전용 계정이 없거나 조회 실패, 저장된 시즌이 없으면 null) |
+
+- `status`: `ANSWERED`(답) \| `OUT_OF_SCOPE`(열어 둔 표로 답할 수 없는 질문) \| `NO_RECORD`(결과 0행, 또는 없는 시즌). 답이 아니면 `answer`·`basis`·`columns`·`rows`는 null이고 `answerId`는 있다. `seasonRange`는 답할 수 있는 시즌(`2026 시즌`, `2025~2026 시즌`)으로 모든 상태에 있다
+- `columns[].label`은 DB 열 이름을 한글로 바꾼 머리글(계산 열은 모델이 붙인 한국어 별칭), `type`은 `text`\|`number`. `rows`는 최대 10행이고 넘으면 `hasMore: true`. 선수·팀 열을 맨 앞에 두고(팀 이름과 팀 코드를 함께 고르면 코드는 뺌), 팀은 기록 탭과 같은 짧은 이름(`삼성`, `KIA`, `KT`), 비율 기록(타율·출루율·장타율·OPS·득점권 타율·승률)은 `".371"`처럼 앞의 0을 뗀 세 자리 글자, 그 밖의 소수는 글자(평균자책점 `"2.13"`), 정수는 숫자, 이닝은 `"160⅓"`, 경기 상태·시리즈·포지션은 한국어로 바꿔 보낸다. `basis`는 `2026 정규시즌 기준`, `2026 시즌 기준`, `현재 명단 기준` 중 하나
+- 횟수 제한: 기본은 제한 없음(2026-12-16 결정, 로컬 모델로 돌리는 동안 질문 데이터를 모음). `.env`로 켤 수 있다: `ASK_RECORD_IP_LIMIT_PER_MINUTE`(IP 1분, 메모리. 0이면 IP를 읽지 않음), `ASK_RECORD_INSTALL_DAILY_LIMIT`·`ASK_RECORD_GLOBAL_DAILY_LIMIT`(설치·전체 하루, 질문 기록으로 셈, 한국 시간 0시 초기화). 기획 값은 5·20·500. 넘으면 429 `{ status: "LIMITED", limit: "IP_MINUTE"|"INSTALL_DAILY"|"GLOBAL_DAILY", retryAfterSeconds }`와 `Retry-After`. 본문 검증(400)이 먼저다
+- 모델 응답 없음, 두 번 잘못된 SQL, DB 시간 초과, 키·읽기 전용 계정 미설정은 503 `{ status: "ERROR" }`
+- 같은 기준 시즌의 같은 질문(공백 정리 후)은 5분 동안 캐시한 답을 준다. 캐시 답도 횟수와 기록에 들어간다
+- 저장: `ask_record_questions`(질문, 상태, SQL, 모델, 시도 횟수, 결과 행 수, 답, 오류, 지연, 비용, 평가)에 90일. 매일 04:50 KST에 90일 지난 기록을 지운다. 명세 초안은 지라 KAN-164 댓글
 
 ### Scrape Source Health (`src/modules/scrape-source-health`)
 
@@ -448,6 +467,26 @@ Controller (application/*.controller.ts)
 - `GET /game-results/recent`: `GameResultService`가 `GameService`(해당 날짜 종료 경기 목록) + `GameStatService.findByGameIds()`(경기별 박스스코어)를 조합해 베스트 활약 타자·투수 기록을 계산
 - `GET /game-summaries/:gameId`: `GameSummaryService`가 `GameService.findById()`(홈·원정 팀, 없으면 404) → `GameLineScoreService.findByGameId()`(점수표, 없으면 404) → `GameEventService.findByGameId()`(문자중계 이벤트) + `GameStatService.findByGameIds()`(박스스코어 투수 기록, 선수 이름)를 읽고, `application/builders/`의 순수 함수로 득점 장면·투수 등판 상황·대타 결과를 계산
 
+### 기록 질문 — `POST /ask-record`
+
+```
+AskRecordController (IP 1분 한도, 기본 끔)
+  → AskRecordService
+    → (한도를 켰으면) 질문 기록으로 설치·전체 하루 횟수 확인 → ask_record_questions에 PENDING 행
+    → 5분 캐시에 같은 질문이 있으면 그 답
+    → SQL 작성 모델을 차례로: 로컬 모델(데스크탑 Ollama, 3초. Claude 키가 없으면 로컬 모델만 15초) → Claude Haiku 5.5(10초) → Claude Sonnet 5.5(15초)
+        응답 없음은 다음 모델로, 잘못된 답(검사 탈락·실행 오류)은 두 번째에서 멈춤
+      → sql-guard: SELECT 한 문장, 허용 표 5개, 금지어·금지 함수
+      → RecordQueryRunner: 읽기 전용 계정 ask_record_reader로 따로 연결, READ ONLY 트랜잭션, 2초 제한, 11행까지
+      → 결과를 근거 표로 바꾸고 기준 글자를 붙임
+      → Claude Haiku 5.5가 한두 문장 답(키가 없거나 실패하면 기본 문장)
+    → ask_record_questions 행을 결과로 갱신
+```
+
+- 지시문은 `src/modules/ask-record/domain/sql-prompt.ts`. 모델 비교 시험(`eval/ask-record`)이 같은 지시문과 검사를 쓴다
+- 모델이 쓴 SQL을 실제로 막는 것은 DB 권한이다. `ask_record_reader`는 `season_batting_stats`, `season_pitching_stats`, `standings`, `games`, `players`의 SELECT만 있고(마이그레이션 1789600000000), 로그인 비밀번호는 Admin Setup이 서버에서 만든다
+- Claude는 Messages API를 `fetch`로 부른다(`anthropic-version: 2026-10-21`, effort `low`, 지시문 캐시). 키는 서버 `.env`의 `ANTHROPIC_API_KEY`에만 있다
+
 ### 스크래핑 API — `POST /scrape/*`
 
 ```
@@ -462,8 +501,8 @@ ScrapeController (application/scrape.controller.ts)
 
 - `POST /scrape/games`: `GameScraper`가 KBO 스케줄 페이지(`Schedule.aspx`)가 내부적으로 호출하는 `GetScheduleList` 엔드포인트를 정규시즌(`srIdList=0,9,6`)과 포스트시즌(`srIdList=3,4,5,7`) 목록으로 0.5초 간격을 두고 한 번씩 호출해 응답을 파싱 → `GameService.upsertMany()` (진행 중 경기는 네이버 스포츠 API로 실시간 스코어 보정). 포스트시즌 행은 비고 칸의 "WC/준PO/PO/KS N차전"에서 `series`/`seriesGameNumber`를 읽고, 시리즈를 알 수 없는 포스트시즌 행은 건너뜀. 시리즈가 일찍 끝나 열리지 않은 포스트시즌 경기는 `CANCELLED`로 저장한다: KBO가 그 경기를 목록에서 빼면 이번에 받은 달의 저장된 포스트시즌 경기 중 날짜가 지났는데 예정 상태이고 목록에 없는 경기를, 목록에 남아 있으면 날짜가 지났는데 예정 상태이고 네이버 일정에 없는 경기를 취소로 본다
 - `POST /scrape/game-previews`: `GamePreviewScraper`가 `GetKboGameList`로 해당 날짜 경기 목록을 받아 경기 전(`GAME_STATE_SC=1`)인 정규시즌(`SR_ID=0`)·포스트시즌(`SR_ID=3,4,5,7`) 경기만 골라, 경기마다 GameCenter 프리뷰 탭이 쓰는 `GetTeamRecord`/`GetPitcherRecordAnalysis`를 호출 → `GamePreviewService.upsertMany()`. 두 엔드포인트는 경기 자신의 `SR_ID`로 요청해 정규시즌 경기는 정규시즌 기록을, 포스트시즌 경기는 그 시리즈 안의 기록만 받는다(KBO가 `srId`를 하나만 받아 포스트시즌 전체 합산은 불가). 시리즈에 아직 등판하지 않은 투수의 기록 항목은 `null`
-- `POST /scrape/standings`: `StandingsScraper`가 KBO 팀순위 페이지를 파싱 → `StandingService.upsert()`
-- `POST /scrape/season-stats`: `SeasonStatsScraper`가 KBO 기록실 타자 기본기록 1쪽(`HitterBasic/Basic1.aspx`)·2쪽(`Basic2.aspx`), 주루(`Runner/Basic.aspx`), 투수 기본기록(`PitcherBasic/Basic1.aspx`)을 차례로 받는다. 페이지마다 한 번 GET해 ASP.NET 폼 상태를 얻고, 그 상태로 10개 구단을 팀 필터 postback(시리즈는 정규시즌으로 고정)한 뒤 한 쪽 30명을 넘는 팀은 쪽 번호 postback으로 나머지 쪽도 받는다. 요청 사이 1초, 실패한 요청(폼 상태가 빠진 페이지 포함)은 3초 뒤 한 번 더. 타자는 (팀, 선수명)으로 세 페이지를 합치고(동명이인은 타율·경기 수가 같은 행), 투수와 함께 규정 충족을 판정해 `upsertMany()` → 건별 폴백 순으로 저장. 한 회차에 약 90번 요청하고 1분 30초쯤 걸린다(2026-12-16 운영 서버 시험)
+- `POST /scrape/standings`: `StandingsScraper`가 KBO 팀순위 페이지를 파싱 → `StandingService.upsert()`. 요청 시즌이 페이지 기본 시즌과 다르면 1초 뒤 연도 드롭다운을 postback해 그 시즌을 받는다
+- `POST /scrape/season-stats`: `SeasonStatsScraper`가 KBO 기록실 타자 기본기록 1쪽(`HitterBasic/Basic1.aspx`)·2쪽(`Basic2.aspx`), 주루(`Runner/Basic.aspx`), 투수 기본기록(`PitcherBasic/Basic1.aspx`)을 차례로 받는다. 페이지마다 한 번 GET해 ASP.NET 폼 상태를 얻고(요청 시즌이 기본 시즌과 다르면 시즌 드롭다운을 한 번 더 postback), 그 상태로 10개 구단을 팀 필터 postback(시리즈는 정규시즌으로 고정)한 뒤 한 쪽 30명을 넘는 팀은 쪽 번호 postback으로 나머지 쪽도 받는다. 요청 사이 1초, 실패한 요청(폼 상태가 빠진 페이지 포함)은 3초 뒤 한 번 더. 타자는 (팀, 선수명)으로 세 페이지를 합치고(동명이인은 타율·경기 수가 같은 행), 투수와 함께 규정 충족을 판정해 `upsertMany()` → 건별 폴백 순으로 저장. 한 회차에 약 90번 요청하고 1분 30초쯤 걸린다(2026-12-16 운영 서버 시험)
 - `POST /scrape/game-stats`: `body.gameId`의 경기를 `games`에서 조회(없으면 404)한 뒤 `GameStatsScraper`가 네이버 스포츠 박스스코어(`/schedule/games/{naverGameId}/record`) 응답을 타자/투수로 나눠 파싱 → `GameStatService.upsert()`. 대상 경기가 아직 시작 전이면 응답 자체가 없어 실패로 끝남. 네이버 gameId는 KBO gameId 뒤에 시즌 연도를 붙이고, 포스트시즌은 앞 연도 자리를 시리즈 SR_ID 4자리(WC `4444`, 준PO `3333`, PO `5555`, KS `7777`)로 바꾼 값이다(`/scrape/play-by-play`의 문자중계, `/scrape/games`의 실시간 스코어 보정도 같은 규칙)
 - `POST /scrape/game-stats/backfill`: `body.seasonYear`의 `FINISHED` 경기 전체를 조회해 경기당 2초 텀을 두고 순회하며 `/scrape/game-stats`와 동일한 스크랩·저장 로직(`ScrapeService.scrapeAndSaveGameStats()`)을 재사용 — 이미 저장된 경기도 다시 스크랩해 `player_id`/`at_bats_against` 등 이후 추가된 필드를 보강한다. 경기 단위 실패는 warn 로그만 남기고 계속 진행(전체가 실패로 끝나지 않음)
 - `POST /scrape/play-by-play`: `body.gameId`의 경기를 `games`에서 조회(없으면 404)한 뒤 한 경기를 아래 순서로 저장한다. 점수표가 있어야 경기 요약이 있다고 보므로(`GET /game-summaries/:gameId`) 점수표를 마지막에 둔다

@@ -7,9 +7,7 @@
 | 파일 | 내용 |
 | --- | --- |
 | `questions.json` | 정답 질문 세트 45문항. 쉬움 14, 조건 필요 12, 집계·비교 9, 범위 밖 7, 기록 없음 3 |
-| `prompt/system.md` | 모델에 주는 지시와 표 설명. `{{BASE_SEASON}}`, `{{SEASONS}}`는 실행할 때 DB에서 채운다 |
-| `src/run.ts` | 시험 실행기 |
-| `src/extract.ts` | 모델 출력에서 SQL 한 문장 또는 `OUT_OF_SCOPE`·`NO_RECORD`를 꺼내는 간이 검사 |
+| `src/run.ts` | 시험 실행기. 지시문(`buildSqlSystemPrompt`)과 출력 검사(`extractModelAnswer`)는 서버 코드 `src/modules/ask-record/domain`의 것을 그대로 쓴다 |
 | `src/compare.ts` | 정답 SQL과 모델 SQL의 실행 결과 비교 |
 | `results/` | 실행 결과(`<label>.json` 전체 기록, `<label>.md` 요약표) |
 

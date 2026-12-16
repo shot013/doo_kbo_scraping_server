@@ -63,6 +63,7 @@ flowchart TB
     HEALTH["scrape-source-health<br/>스크랩 실행 기록"]
     NOTICE["app-notices<br/>진입 차단 공지<br/>앱 조회 + /admin/app-notices"]
     PMOVE["player-movements<br/>전력 보강 현황<br/>KBO 선수 이동 공시 + 앱 조회"]
+    ASK["ask-record<br/>기록 질문 POST /ask-record<br/>질문 기록 표 + 읽기 전용 계정"]
   end
 
   subgraph Combine["조합 (테이블 없음)"]
@@ -92,7 +93,7 @@ flowchart TB
   AUTH -.->|"가드"| SCRAPE & HEALTH & AMET & NOTICE
 ```
 
-`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다. `app-metrics`는 앱이 보내는 이벤트를 받는 공개 API 하나만 있고, 조회는 `admin-metrics`가 맡습니다. 예외로 지금 기준 수집 상태 `GET /admin/scrape/status`(멈춤·연속 실패 판단, KAN-94)는 스케줄러와 같은 회차 상수를 써야 해서 `scrape` 모듈에 있고, `scrape-source-health`의 실행 기록과 `game`의 경기·`SeasonService`를 읽습니다. `player-movements`는 KBO 선수 이동 공시를 저장하고 앱에 전력 보강 현황을 내려 주며, "N 시즌 대비" 기간을 한국시리즈 결과로 정하려고 `game`의 경기와 `SeasonService`를 읽습니다(KAN-113). `app-notices`는 다른 데이터 모듈과 의존이 없고, 앱용 조회 API와 관리자용 관리 API를 한 모듈에 둡니다(관리 API에만 가드). `seasonYear`를 생략한 조회 API와 수집 크론은 `game`의 `SeasonService`로 현재 시즌을 정합니다(경기 일정의 정규시즌 개막일 기준, KAN-80). 점선은 이 의존입니다.
+`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다. `app-metrics`는 앱이 보내는 이벤트를 받는 공개 API 하나만 있고, 조회는 `admin-metrics`가 맡습니다. 예외로 지금 기준 수집 상태 `GET /admin/scrape/status`(멈춤·연속 실패 판단, KAN-94)는 스케줄러와 같은 회차 상수를 써야 해서 `scrape` 모듈에 있고, `scrape-source-health`의 실행 기록과 `game`의 경기·`SeasonService`를 읽습니다. `player-movements`는 KBO 선수 이동 공시를 저장하고 앱에 전력 보강 현황을 내려 주며, "N 시즌 대비" 기간을 한국시리즈 결과로 정하려고 `game`의 경기와 `SeasonService`를 읽습니다(KAN-113). `ask-record`는 다른 모듈의 service를 쓰지 않고, 모델이 쓴 SQL을 읽기 전용 DB 계정으로 직접 실행해 `season-stats`·`standings`·`game`·`players`의 표를 읽습니다(4.9, KAN-164). `app-notices`는 다른 데이터 모듈과 의존이 없고, 앱용 조회 API와 관리자용 관리 API를 한 모듈에 둡니다(관리 API에만 가드). `seasonYear`를 생략한 조회 API와 수집 크론은 `game`의 `SeasonService`로 현재 시즌을 정합니다(경기 일정의 정규시즌 개막일 기준, KAN-80). 점선은 이 의존입니다.
 
 ## 3. 폴더 구조
 
@@ -103,7 +104,7 @@ src/
   app.module.ts           # 모듈 등록만
   common/
     database/             # TypeORM 연결 설정
-    http/                 # 쿼리 검증, 접속 정보(직접/CloudFront 판별)
+    http/                 # 쿼리 검증, 접속 정보(직접/CloudFront 판별), 호출 빈도 제한기
     kbo/                  # 팀 코드표, 이닝 계산, KST 날짜·경기일, 시즌 달력(현재 시즌 판단 규칙)
     pagination/           # 목록 응답 { data, total, page, limit, totalPages }
   database/
@@ -288,6 +289,26 @@ flowchart LR
 ```
 
 `pg_stat_statements`는 Postgres가 켤 때만 불러오는 확장이라, 설정을 처음 넣는 배포에서 DB가 한 번 재시작됩니다(5장의 "postgres 설정 반영"). 설정이 없으면 수집만 건너뛰고 앱은 그대로 동작합니다.
+
+### 4.9 기록 질문
+
+앱에서 말로 물은 질문을 SQL로 바꿔 답합니다. SQL은 사용자 데스크탑의 로컬 모델이 먼저 쓰고, 3초 안에 답이 없으면 Claude Haiku, 그다음 Claude Sonnet이 씁니다(Claude 키를 넣지 않으면 로컬 모델만 15초까지 기다립니다). 모델이 쓴 SQL은 검사를 거쳐 허용 표 다섯 개만 읽을 수 있는 읽기 전용 계정으로 2초 안에 실행하고, 결과 표를 보고 Haiku가 한두 문장 답을 씁니다(키가 없으면 정해 둔 기본 문장). 질문과 결과는 90일 보관하고, 같은 질문은 5분 동안 저장해 둔 답을 줍니다.
+
+```mermaid
+flowchart LR
+  APP["직관 앱<br/>POST /ask-record"] --> LIM["횟수 제한<br/>지금은 끔 (.env로 IP 1분 · 설치 하루 · 전체 하루 한도를 켤 수 있음)"]
+  LIM --> CACHE{"5분 안에<br/>같은 질문?"}
+  CACHE -- "예" --> OUT
+  CACHE -- "아니오" --> WRITE["SQL 작성<br/>로컬 모델(터널) → Haiku → Sonnet"]
+  WRITE --> GUARD["검사<br/>SELECT 한 문장 · 허용 표 5개"]
+  GUARD --> RO[("읽기 전용 계정 ask_record_reader<br/>READ ONLY · 2초 · 11행")]
+  RO --> TABLE["근거 표 · 기준 글자"]
+  TABLE --> ANS["답 문장<br/>Haiku"]
+  ANS --> OUT["응답<br/>답 · 범위 밖 · 기록 없음"]
+  LIM & OUT -. "기록" .-> LOG[("ask_record_questions<br/>90일")]
+```
+
+허용 표는 `season_batting_stats`, `season_pitching_stats`, `standings`, `games`, `players`이고, 질문 기록·지표·공지 표는 읽기 전용 계정에 권한이 없습니다. 로컬 모델은 사용자 데스크탑에서 돌고 터널로만 연결되며 DB에는 닿지 않습니다.
 
 ## 5. 빌드와 배포
 
