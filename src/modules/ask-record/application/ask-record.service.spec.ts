@@ -11,11 +11,16 @@ import type {
 } from '../domain/repositories/question-log.repository';
 import type { ResultTable } from '../domain/ask-record';
 import type { RawResult } from '../domain/result-table';
+import { ConfigService } from '@nestjs/config';
 import {
   AskRecordService,
-  GLOBAL_DAILY_LIMIT,
-  INSTALL_DAILY_LIMIT,
+  GLOBAL_DAILY_LIMIT_KEY,
+  INSTALL_DAILY_LIMIT_KEY,
+  readLimit,
 } from './ask-record.service';
+
+const INSTALL_DAILY_LIMIT = 20;
+const GLOBAL_DAILY_LIMIT = 500;
 
 const INSTALL = '6f1c2b8e-3d4a-4b5c-8d9e-0f1a2b3c4d5e';
 const NOW = new Date('2026-12-16T03:00:00Z'); // 12:00 KST
@@ -58,6 +63,7 @@ function setup(options: {
   answer?: string | Error;
   queryConfigured?: boolean;
   seasons?: number[] | Error;
+  limits?: boolean;
 }) {
   const completed: QuestionLogResult[] = [];
   const create = jest.fn().mockResolvedValue('answer-1');
@@ -120,6 +126,14 @@ function setup(options: {
     writer,
     query,
     cache,
+    new ConfigService(
+      options.limits
+        ? {
+            [INSTALL_DAILY_LIMIT_KEY]: String(INSTALL_DAILY_LIMIT),
+            [GLOBAL_DAILY_LIMIT_KEY]: String(GLOBAL_DAILY_LIMIT),
+          }
+        : {},
+    ),
   );
   return { service, log, create, run, write, completed };
 }
@@ -157,10 +171,22 @@ describe('AskRecordService', () => {
     });
     await expect(service.seasonRange()).resolves.toBeNull();
   });
+  it('does not count or limit when no daily limit is set', async () => {
+    const { service, log } = setup({
+      models: [model('haiku', 'OUT_OF_SCOPE')],
+      counts: { install: 1000, global: 100000 },
+    });
+    await expect(service.ask(INSTALL, '질문', NOW)).resolves.toMatchObject({
+      kind: 'answer',
+    });
+    expect(log.countSince.mock.calls).toHaveLength(0);
+  });
+
   it('limits an install after 20 questions today (KST)', async () => {
     const { service, log, create } = setup({
       models: [model('haiku', 'x')],
       counts: { install: INSTALL_DAILY_LIMIT, global: 0 },
+      limits: true,
     });
     await expect(service.ask(INSTALL, '질문', NOW)).resolves.toEqual({
       kind: 'limited',
@@ -177,6 +203,7 @@ describe('AskRecordService', () => {
     const { service } = setup({
       models: [model('haiku', 'x')],
       counts: { install: 0, global: GLOBAL_DAILY_LIMIT },
+      limits: true,
     });
     await expect(service.ask(INSTALL, '질문', NOW)).resolves.toMatchObject({
       kind: 'limited',
@@ -307,5 +334,20 @@ describe('AskRecordService', () => {
         answer: '2026 정규시즌 기준으로 찾은 기록이에요. 표를 확인해 주세요.',
       },
     });
+  });
+});
+
+describe('readLimit', () => {
+  it('treats empty, zero, negative and non-integers as no limit', () => {
+    const config = new ConfigService({
+      A: '20',
+      B: '',
+      C: '0',
+      D: '-1',
+      E: 'x',
+    });
+    expect(
+      ['A', 'B', 'C', 'D', 'E', 'F'].map((k) => readLimit(config, k)),
+    ).toEqual([20, 0, 0, 0, 0, 0]);
   });
 });

@@ -296,7 +296,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  APP["직관 앱<br/>POST /ask-record"] --> LIM["횟수 제한<br/>IP 1분 5번 · 설치 하루 20번 · 전체 하루 500번"]
+  APP["직관 앱<br/>POST /ask-record"] --> LIM["횟수 제한<br/>지금은 끔 (.env로 IP 1분 · 설치 하루 · 전체 하루 한도를 켤 수 있음)"]
   LIM --> CACHE{"5분 안에<br/>같은 질문?"}
   CACHE -- "예" --> OUT
   CACHE -- "아니오" --> WRITE["SQL 작성<br/>로컬 모델(터널) → Haiku → Sonnet"]
