@@ -7,16 +7,25 @@ import type {
 import { callAnthropic } from './anthropic-messages';
 
 export const LOCAL_SQL_TIMEOUT_MS = 3000;
+/** Claude 키가 없어 로컬 모델이 유일한 모델일 때. 넘길 다음 모델이 없으니 더 기다린다. */
+export const LOCAL_SQL_SOLO_TIMEOUT_MS = 15_000;
 export const HAIKU_SQL_TIMEOUT_MS = 10_000;
 export const SONNET_SQL_TIMEOUT_MS = 15_000;
 const SQL_MAX_TOKENS = 2048;
 
-/** 사용자 데스크탑의 Ollama(터널 주소). 설정이 없거나 3초 안에 답이 없으면 다음 모델로 넘어간다. */
+/**
+ * 사용자 데스크탑의 Ollama(터널 주소). 설정이 없거나 3초 안에 답이 없으면 다음 모델로 넘어간다.
+ * Claude 키가 없으면 다음 모델이 없으므로 15초까지 기다린다.
+ */
 @Injectable()
 export class LocalSqlModel implements SqlModelClient {
-  readonly timeoutMs = LOCAL_SQL_TIMEOUT_MS;
-
   constructor(private readonly config: ConfigService) {}
+
+  get timeoutMs(): number {
+    return this.config.get<string>('ANTHROPIC_API_KEY')
+      ? LOCAL_SQL_TIMEOUT_MS
+      : LOCAL_SQL_SOLO_TIMEOUT_MS;
+  }
 
   get name(): string {
     return `local:${this.config.get<string>('LOCAL_SQL_MODEL_NAME', '')}`;

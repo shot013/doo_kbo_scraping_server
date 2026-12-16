@@ -473,12 +473,12 @@ AskRecordController (IP 1분 5번)
   → AskRecordService
     → 질문 기록으로 설치·전체 하루 횟수 확인 → ask_record_questions에 PENDING 행
     → 5분 캐시에 같은 질문이 있으면 그 답
-    → SQL 작성 모델을 차례로: 로컬 모델(데스크탑 Ollama, 3초) → Claude Haiku 5.5(10초) → Claude Sonnet 5.5(15초)
+    → SQL 작성 모델을 차례로: 로컬 모델(데스크탑 Ollama, 3초. Claude 키가 없으면 로컬 모델만 15초) → Claude Haiku 5.5(10초) → Claude Sonnet 5.5(15초)
         응답 없음은 다음 모델로, 잘못된 답(검사 탈락·실행 오류)은 두 번째에서 멈춤
       → sql-guard: SELECT 한 문장, 허용 표 5개, 금지어·금지 함수
       → RecordQueryRunner: 읽기 전용 계정 ask_record_reader로 따로 연결, READ ONLY 트랜잭션, 2초 제한, 11행까지
       → 결과를 근거 표로 바꾸고 기준 글자를 붙임
-      → Claude Haiku 5.5가 한두 문장 답(실패하면 기본 문장)
+      → Claude Haiku 5.5가 한두 문장 답(키가 없거나 실패하면 기본 문장)
     → ask_record_questions 행을 결과로 갱신
 ```
 

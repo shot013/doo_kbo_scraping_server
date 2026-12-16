@@ -9,6 +9,7 @@ import type {
   QuestionLogRepository,
   QuestionLogResult,
 } from '../domain/repositories/question-log.repository';
+import type { ResultTable } from '../domain/ask-record';
 import type { RawResult } from '../domain/result-table';
 import {
   AskRecordService,
@@ -75,7 +76,7 @@ function setup(options: {
     rate: jest.fn(),
     deleteBefore: jest.fn(),
   };
-  const run = jest.fn(() =>
+  const run = jest.fn<Promise<RawResult>, [string]>(() =>
     options.result instanceof Error
       ? Promise.reject(options.result)
       : Promise.resolve(options.result ?? HR_RESULT),
@@ -85,7 +86,10 @@ function setup(options: {
     run,
     listSeasons: jest.fn().mockResolvedValue([2026]),
   };
-  const write = jest.fn(() =>
+  const write = jest.fn<
+    Promise<{ text: string; costUsd: number }>,
+    [string, string, ResultTable]
+  >(() =>
     options.answer instanceof Error
       ? Promise.reject(options.answer)
       : Promise.resolve({
