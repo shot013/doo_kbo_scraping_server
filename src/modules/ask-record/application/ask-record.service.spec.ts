@@ -120,6 +120,18 @@ function setup(options: {
 }
 
 describe('AskRecordService', () => {
+  it('gives the season range for the suggestions screen', async () => {
+    const { service } = setup({ models: [model('haiku', 'x')] });
+    await expect(service.seasonRange()).resolves.toBe('2026 시즌');
+  });
+
+  it('gives no season range without the read-only account', async () => {
+    const { service } = setup({
+      models: [model('haiku', 'x')],
+      queryConfigured: false,
+    });
+    await expect(service.seasonRange()).resolves.toBeNull();
+  });
   it('limits an install after 20 questions today (KST)', async () => {
     const { service, log, create } = setup({
       models: [model('haiku', 'x')],
@@ -183,6 +195,7 @@ describe('AskRecordService', () => {
         ],
         rows: [['오스틴', 41]],
         hasMore: false,
+        seasonRange: '2026 시즌',
       },
     });
     expect(run).toHaveBeenCalledWith(HR_SQL);

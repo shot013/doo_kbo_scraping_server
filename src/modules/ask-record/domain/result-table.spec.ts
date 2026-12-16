@@ -1,6 +1,7 @@
 import {
   columnLabel,
   formatInnings,
+  formatRate,
   isEmptyResult,
   RawResult,
   toResultTable,
@@ -31,9 +32,46 @@ describe('toResultTable', () => {
         { label: '포지션', type: 'text' },
         { label: '이닝', type: 'number' },
       ],
-      rows: [['오스틴', 41, '0.331', '내야수', '160⅓']],
+      rows: [['오스틴', 41, '.331', '내야수', '160⅓']],
       hasMore: false,
     });
+  });
+
+  it('puts player and team first, shortens teams and rates', () => {
+    const table = toResultTable({
+      fields: [
+        { name: 'ops', typeId: NUMERIC },
+        { name: 'team_name', typeId: VARCHAR },
+        { name: 'player_name', typeId: VARCHAR },
+        { name: 'era', typeId: NUMERIC },
+      ],
+      rows: [
+        ['1.032', 'kt wiz', '안현민', '2.13'],
+        ['0.912', 'LG 트윈스', '오스틴', null],
+      ],
+    });
+    expect(table.columns.map((c) => c.label)).toEqual([
+      '선수',
+      '팀',
+      'OPS',
+      '평균자책점',
+    ]);
+    expect(table.rows).toEqual([
+      ['안현민', 'KT', '1.032', '2.13'],
+      ['오스틴', 'LG', '.912', null],
+    ]);
+  });
+
+  it('turns team codes into short names', () => {
+    const table = toResultTable({
+      fields: [
+        { name: 'home_team_code', typeId: VARCHAR },
+        { name: 'away_team_code', typeId: VARCHAR },
+      ],
+      rows: [['HT', 'SK']],
+    });
+    expect(table.columns.map((c) => c.label)).toEqual(['홈', '원정']);
+    expect(table.rows).toEqual([['KIA', 'SSG']]);
   });
 
   it('keeps 10 rows and flags more', () => {
@@ -97,5 +135,13 @@ describe('isEmptyResult', () => {
         rows: [['0']],
       }),
     ).toBe(false);
+  });
+});
+
+describe('formatRate', () => {
+  it('drops the leading zero like the record tab', () => {
+    expect(formatRate('0.3521')).toBe('.352');
+    expect(formatRate('1.0320')).toBe('1.032');
+    expect(formatRate('0')).toBe('.000');
   });
 });

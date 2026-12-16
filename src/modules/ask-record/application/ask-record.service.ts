@@ -5,6 +5,7 @@ import type {
   LimitKind,
   ResultTable,
 } from '../domain/ask-record';
+import { formatSeasonRange } from '../domain/ask-record';
 import { buildBasis } from '../domain/basis';
 import { kstDayWindow } from '../domain/daily-window';
 import { ANSWER_CACHE } from '../domain/ports/answer-cache.port';
@@ -36,7 +37,7 @@ export type AskOutcome =
   | { kind: 'limited'; limit: LimitKind; retryAfterSeconds: number }
   | { kind: 'error' };
 
-type CachedAnswer = Omit<AskAnswer, 'answerId' | 'question'> & {
+type CachedAnswer = Omit<AskAnswer, 'answerId' | 'question' | 'seasonRange'> & {
   sql: string | null;
   model: string | null;
 };
@@ -79,6 +80,19 @@ export class AskRecordService {
     );
   }
 
+  /** 추천 질문 화면의 범위 안내. 읽기 전용 계정이 없거나 조회가 실패하면 null. */
+  async seasonRange(): Promise<string | null> {
+    if (!this.recordQuery.isConfigured()) return null;
+    try {
+      return formatSeasonRange(await this.recordQuery.listSeasons());
+    } catch (error) {
+      this.logger.warn(
+        `ask-record seasons failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  }
+
   async ask(
     installId: string,
     question: string,
@@ -114,7 +128,15 @@ export class AskRecordService {
         latencyMs: Date.now() - started,
         costUsd: resolution.costUsd,
       });
-      return { kind: 'answer', body: { ...answer, answerId: id, question } };
+      return {
+        kind: 'answer',
+        body: {
+          ...answer,
+          answerId: id,
+          question,
+          seasonRange: formatSeasonRange(seasons) ?? `${baseSeason} 시즌`,
+        },
+      };
     } catch (error) {
       const failure = error instanceof AskFailure ? error : null;
       const message = error instanceof Error ? error.message : String(error);

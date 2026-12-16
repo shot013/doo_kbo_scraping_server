@@ -355,12 +355,12 @@ npm run test           # 전체 테스트
 
 | Method | Path | Query/Body | 설명 |
 | --- | --- | --- | --- |
-| POST | `/ask-record` | body: `installId`(UUID), `question`(공백 정리 후 1~100자) | 말로 묻는 기록 질문. 200 `{ status, answerId, question, answer, basis, columns: [{ label, type }], rows, hasMore }` |
+| POST | `/ask-record` | body: `installId`(UUID), `question`(공백 정리 후 1~100자) | 말로 묻는 기록 질문. 200 `{ status, answerId, question, answer, basis, columns: [{ label, type }], rows, hasMore, seasonRange }` |
 | POST | `/ask-record/:answerId/feedback` | body: `installId`(질문한 설치와 같아야 함), `rating`(`GOOD`\|`BAD`) | 답 평가. 204, 이미 평가했으면 409, 없는 답(또는 다른 설치)은 404 |
-| GET | `/ask-record/suggestions` | - | 추천 질문 `{ suggestions: string[] }` (서버 상수) |
+| GET | `/ask-record/suggestions` | - | 추천 질문 `{ suggestions: string[], seasonRange }` (질문은 서버 상수, `seasonRange`는 읽기 전용 계정이 없거나 조회 실패면 null) |
 
-- `status`: `ANSWERED`(답) \| `OUT_OF_SCOPE`(열어 둔 표로 답할 수 없는 질문) \| `NO_RECORD`(결과 0행, 또는 없는 시즌). 답이 아니면 `answer`·`basis`·`columns`·`rows`는 null이고 `answerId`는 있다
-- `columns[].label`은 DB 열 이름을 한글로 바꾼 머리글(계산 열은 모델이 붙인 한국어 별칭), `type`은 `text`\|`number`. `rows`는 최대 10행이고 넘으면 `hasMore: true`. 비율 기록은 `"0.371"`처럼 글자, 정수는 숫자, 이닝은 `"160⅓"`, 경기 상태·시리즈·포지션은 한국어로 바꿔 보낸다. `basis`는 `2026 정규시즌 기준`, `2026 시즌 기준`, `현재 명단 기준` 중 하나
+- `status`: `ANSWERED`(답) \| `OUT_OF_SCOPE`(열어 둔 표로 답할 수 없는 질문) \| `NO_RECORD`(결과 0행, 또는 없는 시즌). 답이 아니면 `answer`·`basis`·`columns`·`rows`는 null이고 `answerId`는 있다. `seasonRange`는 답할 수 있는 시즌(`2026 시즌`, `2025~2026 시즌`)으로 모든 상태에 있다
+- `columns[].label`은 DB 열 이름을 한글로 바꾼 머리글(계산 열은 모델이 붙인 한국어 별칭), `type`은 `text`\|`number`. `rows`는 최대 10행이고 넘으면 `hasMore: true`. 선수·팀 열을 맨 앞에 두고, 팀은 기록 탭과 같은 짧은 이름(`삼성`, `KIA`, `KT`), 비율 기록(타율·출루율·장타율·OPS·득점권 타율·승률)은 `".371"`처럼 앞의 0을 뗀 세 자리 글자, 그 밖의 소수는 글자(평균자책점 `"2.13"`), 정수는 숫자, 이닝은 `"160⅓"`, 경기 상태·시리즈·포지션은 한국어로 바꿔 보낸다. `basis`는 `2026 정규시즌 기준`, `2026 시즌 기준`, `현재 명단 기준` 중 하나
 - 횟수 제한: IP 1분 5번(메모리), 설치 하루 20번·전체 하루 500번(질문 기록으로 셈, 한국 시간 0시 초기화). 넘으면 429 `{ status: "LIMITED", limit: "IP_MINUTE"|"INSTALL_DAILY"|"GLOBAL_DAILY", retryAfterSeconds }`와 `Retry-After`. 본문 검증(400)이 먼저다
 - 모델 응답 없음, 두 번 잘못된 SQL, DB 시간 초과, 키·읽기 전용 계정 미설정은 503 `{ status: "ERROR" }`
 - 같은 기준 시즌의 같은 질문(공백 정리 후)은 5분 동안 캐시한 답을 준다. 캐시 답도 횟수와 기록에 들어간다

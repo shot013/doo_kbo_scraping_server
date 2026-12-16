@@ -32,6 +32,21 @@ export interface AskAnswer {
   columns: ResultColumn[] | null;
   rows: CellValue[][] | null;
   hasMore: boolean;
+  /** 답할 수 있는 시즌(예: "2026 시즌"). 앱의 범위 안내와 범위 밖·기록 없음 카드에 쓴다. */
+  seasonRange: string;
+}
+
+/** [2025, 2026] → "2025~2026 시즌", [2024, 2026] → "2024, 2026 시즌". 비어 있으면 null. */
+export function formatSeasonRange(seasons: readonly number[]): string | null {
+  const sorted = [...new Set(seasons)].sort((a, b) => a - b);
+  if (sorted.length === 0) return null;
+  const contiguous = sorted.every(
+    (year, i) => i === 0 || year === sorted[i - 1] + 1,
+  );
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  if (first === last) return `${first} 시즌`;
+  return contiguous ? `${first}~${last} 시즌` : `${sorted.join(', ')} 시즌`;
 }
 
 const UUID_PATTERN =

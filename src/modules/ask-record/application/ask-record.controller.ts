@@ -96,8 +96,14 @@ export class AskRecordController {
   }
 
   @Get('suggestions')
-  suggestions(): { suggestions: readonly string[] } {
-    return { suggestions: ASK_RECORD_SUGGESTIONS };
+  async suggestions(): Promise<{
+    suggestions: readonly string[];
+    seasonRange: string | null;
+  }> {
+    return {
+      suggestions: ASK_RECORD_SUGGESTIONS,
+      seasonRange: await this.service.seasonRange(),
+    };
   }
 
   private throwLimited(
