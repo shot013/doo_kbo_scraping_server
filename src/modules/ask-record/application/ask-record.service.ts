@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type {
   AskAnswer,
   FeedbackRating,
@@ -26,8 +27,12 @@ import { isEmptyResult, toResultTable } from '../domain/result-table';
 import { extractModelAnswer } from '../domain/sql-guard';
 import { buildSqlSystemPrompt } from '../domain/sql-prompt';
 
-export const INSTALL_DAILY_LIMIT = 20;
-export const GLOBAL_DAILY_LIMIT = 500;
+/**
+ * 하루 횟수 한도(.env, 0이면 제한 없음). 2026-12-16 사용자 결정: 로컬 모델로 돌리는 동안은
+ * 질문 데이터를 모으려고 제한을 끈다. 다시 켤 때 기획 값은 설치당 20, 전체 500.
+ */
+export const INSTALL_DAILY_LIMIT_KEY = 'ASK_RECORD_INSTALL_DAILY_LIMIT';
+export const GLOBAL_DAILY_LIMIT_KEY = 'ASK_RECORD_GLOBAL_DAILY_LIMIT';
 export const ANSWER_CACHE_TTL_MS = 5 * 60 * 1000;
 /** 모델이 형식에 맞지 않는 답이나 실행되지 않는 SQL을 낸 횟수가 이만큼이면 멈춘다(첫 시도 + 다음 모델 1회). */
 export const MAX_BAD_OUTPUTS = 2;
@@ -70,6 +75,7 @@ export class AskRecordService {
     @Inject(ANSWER_WRITER) private readonly answerWriter: AnswerWriter,
     @Inject(RECORD_QUERY) private readonly recordQuery: RecordQuery,
     @Inject(ANSWER_CACHE) private readonly cache: AnswerCache,
+    private readonly config: ConfigService,
   ) {}
 
   /** 키·읽기 전용 계정이 갖춰졌는지. 없으면 질문을 받지 않는다(503). */
@@ -169,12 +175,18 @@ export class AskRecordService {
     installId: string,
     now: Date,
   ): Promise<AskOutcome | null> {
+    const installLimit = readLimit(this.config, INSTALL_DAILY_LIMIT_KEY);
+    const globalLimit = readLimit(this.config, GLOBAL_DAILY_LIMIT_KEY);
+    if (installLimit === 0 && globalLimit === 0) return null;
     const { start, end } = kstDayWindow(now);
     const retryAfterSeconds = Math.ceil((end.getTime() - now.getTime()) / 1000);
-    if ((await this.log.countSince(start, installId)) >= INSTALL_DAILY_LIMIT) {
+    if (
+      installLimit > 0 &&
+      (await this.log.countSince(start, installId)) >= installLimit
+    ) {
       return { kind: 'limited', limit: 'INSTALL_DAILY', retryAfterSeconds };
     }
-    if ((await this.log.countSince(start)) >= GLOBAL_DAILY_LIMIT) {
+    if (globalLimit > 0 && (await this.log.countSince(start)) >= globalLimit) {
       return { kind: 'limited', limit: 'GLOBAL_DAILY', retryAfterSeconds };
     }
     return null;
@@ -282,6 +294,12 @@ export class AskRecordService {
       );
     }
   }
+}
+
+/** .env의 횟수 한도. 비었거나 0 이하·숫자가 아니면 0(제한 없음). */
+export function readLimit(config: ConfigService, key: string): number {
+  const value = Number(config.get<string>(key, '0'));
+  return Number.isInteger(value) && value > 0 ? value : 0;
 }
 
 function emptyAnswer(

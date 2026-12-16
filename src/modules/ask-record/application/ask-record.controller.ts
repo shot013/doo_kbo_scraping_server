@@ -23,24 +23,29 @@ import {
   parseAskRequest,
   parseFeedbackRequest,
 } from '../domain/ask-record';
-import { AskRecordService } from './ask-record.service';
+import { AskRecordService, readLimit } from './ask-record.service';
 import { ASK_RECORD_SUGGESTIONS } from './suggestions';
 
 const WINDOW_MS = 60_000;
-export const IP_LIMIT_PER_MINUTE = 5;
+/** IP 분당 한도(.env, 0이면 제한 없음). 다시 켤 때 기획 값은 5. */
+export const IP_LIMIT_PER_MINUTE_KEY = 'ASK_RECORD_IP_LIMIT_PER_MINUTE';
 
-/** 기록 질문(KAN-164). 로그인 없이 열려 있어 IP 분당, 설치·전체 하루 횟수를 제한한다. */
+/**
+ * 기록 질문(KAN-164). 로그인 없이 열려 있어 IP 분당, 설치·전체 하루 횟수를 제한할 수 있다.
+ * 한도는 .env로 정하고 기본은 제한 없음이다. IP 한도가 꺼져 있으면 IP를 읽지 않는다.
+ */
 @Controller('ask-record')
 export class AskRecordController {
-  private readonly ipLimiter = new FixedWindowLimiter(
-    IP_LIMIT_PER_MINUTE,
-    WINDOW_MS,
-  );
+  private readonly ipLimiter: FixedWindowLimiter | null;
 
   constructor(
     private readonly service: AskRecordService,
     private readonly config: ConfigService,
-  ) {}
+  ) {
+    const perMinute = readLimit(config, IP_LIMIT_PER_MINUTE_KEY);
+    this.ipLimiter =
+      perMinute > 0 ? new FixedWindowLimiter(perMinute, WINDOW_MS) : null;
+  }
 
   @Post()
   @HttpCode(200)
@@ -52,13 +57,15 @@ export class AskRecordController {
     const parsed = parseAskRequest(body);
     if (!parsed.ok) throw new BadRequestException(parsed.reason);
 
-    const { ip } = getClientInfo(
-      req,
-      this.config.get<string>('CLOUDFRONT_ORIGIN_SECRET') || undefined,
-    );
-    const retryAfterMs = this.ipLimiter.hit(ip);
-    if (retryAfterMs > 0) {
-      this.throwLimited(res, 'IP_MINUTE', Math.ceil(retryAfterMs / 1000));
+    if (this.ipLimiter) {
+      const { ip } = getClientInfo(
+        req,
+        this.config.get<string>('CLOUDFRONT_ORIGIN_SECRET') || undefined,
+      );
+      const retryAfterMs = this.ipLimiter.hit(ip);
+      if (retryAfterMs > 0) {
+        this.throwLimited(res, 'IP_MINUTE', Math.ceil(retryAfterMs / 1000));
+      }
     }
 
     const outcome = await this.service.ask(

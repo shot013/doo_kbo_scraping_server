@@ -131,6 +131,7 @@ cp .env.example .env
 | `DB_LOGGING` | TypeORM 쿼리 로깅 여부 | `false` |
 | `ANTHROPIC_API_KEY` | 기록 질문의 Claude 호출 키. 운영은 Admin Setup이 GitHub 시크릿에서 넣는다 | 없음 (없으면 Claude 모델을 건너뜀) |
 | `ASK_RECORD_DB_PASSWORD` | 기록 질문 읽기 전용 계정 `ask_record_reader`의 비밀번호. 운영은 Admin Setup이 만든다 | 없음 (없으면 `POST /ask-record`가 503) |
+| `ASK_RECORD_IP_LIMIT_PER_MINUTE`, `ASK_RECORD_INSTALL_DAILY_LIMIT`, `ASK_RECORD_GLOBAL_DAILY_LIMIT` | 기록 질문 횟수 한도(IP 1분, 설치 하루, 전체 하루). 0이나 빈 값은 제한 없음 | 없음 (제한 없음) |
 | `LOCAL_SQL_MODEL_URL`, `LOCAL_SQL_MODEL_NAME`, `LOCAL_SQL_MODEL_AUTH` | 기록 질문의 로컬 SQL 모델(Ollama) 주소, 모델 이름, 터널 인증 헤더 값 | 없음 (없으면 Claude부터) |
 | `CHROMIUM_PATH` | Chromium/Chrome 실행 파일 경로. 로컬에서 네이버 스포츠 수집(`/scrape/games`의 보정, `/scrape/game-stats`, `/scrape/play-by-play`)을 돌릴 때만 필요 | 없음 (Docker 이미지는 `/usr/bin/chromium`) |
 
@@ -361,7 +362,7 @@ npm run test           # 전체 테스트
 
 - `status`: `ANSWERED`(답) \| `OUT_OF_SCOPE`(열어 둔 표로 답할 수 없는 질문) \| `NO_RECORD`(결과 0행, 또는 없는 시즌). 답이 아니면 `answer`·`basis`·`columns`·`rows`는 null이고 `answerId`는 있다. `seasonRange`는 답할 수 있는 시즌(`2026 시즌`, `2025~2026 시즌`)으로 모든 상태에 있다
 - `columns[].label`은 DB 열 이름을 한글로 바꾼 머리글(계산 열은 모델이 붙인 한국어 별칭), `type`은 `text`\|`number`. `rows`는 최대 10행이고 넘으면 `hasMore: true`. 선수·팀 열을 맨 앞에 두고(팀 이름과 팀 코드를 함께 고르면 코드는 뺌), 팀은 기록 탭과 같은 짧은 이름(`삼성`, `KIA`, `KT`), 비율 기록(타율·출루율·장타율·OPS·득점권 타율·승률)은 `".371"`처럼 앞의 0을 뗀 세 자리 글자, 그 밖의 소수는 글자(평균자책점 `"2.13"`), 정수는 숫자, 이닝은 `"160⅓"`, 경기 상태·시리즈·포지션은 한국어로 바꿔 보낸다. `basis`는 `2026 정규시즌 기준`, `2026 시즌 기준`, `현재 명단 기준` 중 하나
-- 횟수 제한: IP 1분 5번(메모리), 설치 하루 20번·전체 하루 500번(질문 기록으로 셈, 한국 시간 0시 초기화). 넘으면 429 `{ status: "LIMITED", limit: "IP_MINUTE"|"INSTALL_DAILY"|"GLOBAL_DAILY", retryAfterSeconds }`와 `Retry-After`. 본문 검증(400)이 먼저다
+- 횟수 제한: 기본은 제한 없음(2026-12-16 결정, 로컬 모델로 돌리는 동안 질문 데이터를 모음). `.env`로 켤 수 있다: `ASK_RECORD_IP_LIMIT_PER_MINUTE`(IP 1분, 메모리. 0이면 IP를 읽지 않음), `ASK_RECORD_INSTALL_DAILY_LIMIT`·`ASK_RECORD_GLOBAL_DAILY_LIMIT`(설치·전체 하루, 질문 기록으로 셈, 한국 시간 0시 초기화). 기획 값은 5·20·500. 넘으면 429 `{ status: "LIMITED", limit: "IP_MINUTE"|"INSTALL_DAILY"|"GLOBAL_DAILY", retryAfterSeconds }`와 `Retry-After`. 본문 검증(400)이 먼저다
 - 모델 응답 없음, 두 번 잘못된 SQL, DB 시간 초과, 키·읽기 전용 계정 미설정은 503 `{ status: "ERROR" }`
 - 같은 기준 시즌의 같은 질문(공백 정리 후)은 5분 동안 캐시한 답을 준다. 캐시 답도 횟수와 기록에 들어간다
 - 저장: `ask_record_questions`(질문, 상태, SQL, 모델, 시도 횟수, 결과 행 수, 답, 오류, 지연, 비용, 평가)에 90일. 매일 04:50 KST에 90일 지난 기록을 지운다. 명세 초안은 지라 KAN-164 댓글
@@ -469,9 +470,9 @@ Controller (application/*.controller.ts)
 ### 기록 질문 — `POST /ask-record`
 
 ```
-AskRecordController (IP 1분 5번)
+AskRecordController (IP 1분 한도, 기본 끔)
   → AskRecordService
-    → 질문 기록으로 설치·전체 하루 횟수 확인 → ask_record_questions에 PENDING 행
+    → (한도를 켰으면) 질문 기록으로 설치·전체 하루 횟수 확인 → ask_record_questions에 PENDING 행
     → 5분 캐시에 같은 질문이 있으면 그 답
     → SQL 작성 모델을 차례로: 로컬 모델(데스크탑 Ollama, 3초. Claude 키가 없으면 로컬 모델만 15초) → Claude Haiku 5.5(10초) → Claude Sonnet 5.5(15초)
         응답 없음은 다음 모델로, 잘못된 답(검사 탈락·실행 오류)은 두 번째에서 멈춤
