@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import {
+  LOCAL_KEEP_ALIVE,
   LOCAL_SQL_SOLO_TIMEOUT_MS,
   LOCAL_SQL_TIMEOUT_MS,
   LocalSqlModel,
@@ -65,5 +66,42 @@ describe('LocalSqlModel.complete', () => {
       { role: 'assistant', content: 'SELECT 1' },
       { role: 'user', content: buildRepairRequest('sql boom') },
     ]);
+  });
+});
+
+describe('LocalSqlModel.warmUp', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('모델 이름만 보내 내리지 않고 올려 두게 한다', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(new Response('{}'));
+    await new LocalSqlModel(
+      new ConfigService({
+        LOCAL_SQL_MODEL_URL: 'http://host.docker.internal:11434/',
+        LOCAL_SQL_MODEL_NAME: 'qwen2.5-coder:7b',
+      }),
+    ).warmUp();
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, { body: string }];
+    expect(url).toBe('http://host.docker.internal:11434/api/generate');
+    expect(JSON.parse(init.body)).toEqual({
+      model: 'qwen2.5-coder:7b',
+      keep_alive: LOCAL_KEEP_ALIVE,
+    });
+  });
+
+  it('Ollama가 오류를 돌려주면 던진다', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(new Response('no', { status: 500 }));
+    await expect(
+      new LocalSqlModel(
+        new ConfigService({
+          LOCAL_SQL_MODEL_URL: 'http://x',
+          LOCAL_SQL_MODEL_NAME: 'm',
+        }),
+      ).warmUp(),
+    ).rejects.toThrow('local model 500');
   });
 });
