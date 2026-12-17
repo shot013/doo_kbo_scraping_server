@@ -267,3 +267,19 @@ DB 화면의 쿼리 지표는 Postgres 확장 `pg_stat_statements`로 모읍니�
 docker compose -f docker-compose.prod.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW shared_preload_libraries" -c "SELECT extname FROM pg_extension WHERE extname = '"'"'pg_stat_statements'"'"'" -c "SELECT bucket_start, COUNT(*) FROM db_query_metrics GROUP BY 1 ORDER BY 1 DESC LIMIT 3"'
 ```
 확인 기준: `pg_stat_statements`가 보이고, 배포 다음 정각 이후 `db_query_metrics`에 그 시간 행이 생깁니다. 설정이 안 들어가 있으면 app 로그에 `pg_stat_statements is not loaded`가 한 번 남고 수집을 건너뜁니다(앱 동작에는 영향 없음).
+
+### 9.7 로컬 SQL 모델 연결 (맥 SSH 역방향 터널)
+
+기록 질문의 SQL은 사용자 맥(Ollama)이 만듭니다(KAN-165). 맥이 운영 서버로 SSH 연결을 열어 두고, 서버의 docker0 주소(`172.17.0.1`) 11434 포트를 맥의 Ollama로 넘깁니다. 질문은 외부 서비스를 거치지 않고, 11434는 보안 그룹에 없어 밖에서는 닿지 않습니다. 맥은 DB에 닿지 않습니다.
+
+1. 맥에서 터널 전용 키를 만듭니다: `ssh-keygen -t ed25519 -N "" -C model-tunnel -f ~/.ssh/kbo_model_tunnel`.
+2. 저장소 시크릿 두 개를 등록합니다: `TUNNEL_PUBLIC_KEY`(`~/.ssh/kbo_model_tunnel.pub` 한 줄), `TUNNEL_HOME_IP`(맥이 있는 곳의 공인 IPv4, `curl -s https://checkip.amazonaws.com`). 공개 저장소이므로 키와 주소는 파일에 적지 않습니다.
+3. Actions → **Model Tunnel Setup** → Run workflow (승인 필요, app은 재시작되지 않음). 하는 일: 집 주소를 보안 그룹 22번에 허용(설명 `model-tunnel`, 예전 주소 규칙은 지움), 키를 `restrict,port-forwarding,permitlisten="172.17.0.1:11434"`로 묶어 `authorized_keys`에 넣음, `/etc/ssh/sshd_config.d/50-model-tunnel.conf`에 `GatewayPorts clientspecified`. 로그 끝에 맥 `known_hosts`에 넣을 서버 호스트 키가 나옵니다.
+4. 맥에서 터널을 띄웁니다(launchd로 상시 실행, 끊기면 다시 연결):
+   ```
+   ssh -N -i ~/.ssh/kbo_model_tunnel -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
+     -o ServerAliveCountMax=3 -R 172.17.0.1:11434:127.0.0.1:11434 ubuntu@<EC2 탄력적 IP>
+   ```
+5. 시크릿 `LOCAL_SQL_MODEL_URL=http://host.docker.internal:11434`, `LOCAL_SQL_MODEL_NAME=<모델 이름>`을 등록하고 Admin Setup(9.4)을 실행합니다. app은 `docker-compose.prod.yml`의 `extra_hosts`로 `host.docker.internal`을 docker0 주소로 찾습니다.
+
+확인 기준(읽기 전용, 7.2): 서버에서 `ss -ltn | grep 11434`에 `172.17.0.1:11434`, app 컨테이너 안에서 `http://host.docker.internal:11434/api/version`이 200. 집 주소가 바뀌면 `TUNNEL_HOME_IP`만 고치고 3을 다시 실행합니다. 맥이 꺼지거나 터널이 끊기면 기록 질문은 503입니다.

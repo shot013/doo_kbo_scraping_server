@@ -299,7 +299,7 @@ flowchart LR
   APP["직관 앱<br/>POST /ask-record"] --> LIM["횟수 제한<br/>지금은 끔 (.env로 IP 1분 · 설치 하루 · 전체 하루 한도를 켤 수 있음)"]
   LIM --> CACHE{"5분 안에<br/>같은 질문?"}
   CACHE -- "예" --> OUT
-  CACHE -- "아니오" --> WRITE["SQL 작성<br/>로컬 모델(터널) → Haiku → Sonnet"]
+  CACHE -- "아니오" --> WRITE["SQL 작성<br/>로컬 모델(맥, SSH 터널) → Haiku → Sonnet"]
   WRITE --> GUARD["검사<br/>SELECT 한 문장 · 허용 표 5개"]
   GUARD --> RO[("읽기 전용 계정 ask_record_reader<br/>READ ONLY · 2초 · 11행")]
   RO --> TABLE["근거 표 · 기준 글자"]
@@ -308,7 +308,7 @@ flowchart LR
   LIM & OUT -. "기록" .-> LOG[("ask_record_questions<br/>90일")]
 ```
 
-허용 표는 `season_batting_stats`, `season_pitching_stats`, `standings`, `games`, `players`이고, 질문 기록·지표·공지 표는 읽기 전용 계정에 권한이 없습니다. 로컬 모델은 사용자 데스크탑에서 돌고 터널로만 연결되며 DB에는 닿지 않습니다.
+허용 표는 `season_batting_stats`, `season_pitching_stats`, `standings`, `games`, `players`이고, 질문 기록·지표·공지 표는 읽기 전용 계정에 권한이 없습니다. 로컬 모델은 사용자 맥(Ollama)에서 돌고, 맥이 운영 서버로 연 SSH 역방향 터널(서버 docker0 주소의 11434 포트)로만 연결되며 DB에는 닿지 않습니다. Anthropic 키가 없으면 Haiku·Sonnet 단계는 건너뜁니다.
 
 ## 5. 빌드와 배포
 

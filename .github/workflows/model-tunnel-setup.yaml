@@ -1,0 +1,123 @@
+name: Model Tunnel Setup
+
+# 로컬 SQL 모델을 돌리는 맥(KAN-165)이 운영 서버로 SSH 역방향 터널을 열 수 있게 한다.
+# 시크릿 TUNNEL_HOME_IP(맥이 있는 집의 공인 IPv4)를 보안 그룹 22번에 허용하고,
+# TUNNEL_PUBLIC_KEY(터널 전용 ed25519 공개 키)를 포트 하나만 열 수 있는 키로 서버에 넣는다
+# (scripts/model-tunnel-setup.sh). 집 주소가 바뀌면 시크릿을 고치고 다시 실행한다.
+# 값은 공개 저장소의 로그에 남지 않게 출력하지 않는다 (docs/DEPLOY_RUNBOOK.md 9.7).
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: model-tunnel-setup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tunnel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+      EC2_USER: ${{ secrets.EC2_USER || 'ubuntu' }}
+      EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+      EC2_SECURITY_GROUP_ID: ${{ secrets.EC2_SECURITY_GROUP_ID }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: ${{ secrets.AWS_REGION || 'ap-northeast-2' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          for name in EC2_HOST EC2_SSH_KEY EC2_KNOWN_HOSTS EC2_SECURITY_GROUP_ID AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            if [ -n "${!name}" ]; then echo "${name}: set"; else echo "${name}: (empty)"; fi
+          done
+          [ -n "$EC2_HOST" ] && [ -n "$EC2_SSH_KEY" ] || { echo "::error::EC2_HOST/EC2_SSH_KEY 시크릿이 없습니다"; exit 1; }
+
+      - name: Allow SSH from this runner
+        if: env.EC2_SECURITY_GROUP_ID != ''
+        run: |
+          ip=$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')
+          if out=$(aws ec2 authorize-security-group-ingress \
+            --group-id "$EC2_SECURITY_GROUP_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=${ip}/32,Description=github-actions-model-tunnel}]" 2>&1); then
+            echo "RUNNER_IP=${ip}" >>"$GITHUB_ENV"
+          elif grep -q 'InvalidPermission.Duplicate' <<<"$out"; then
+            echo "${ip}/32는 이미 허용돼 있어 그대로 둡니다"
+          else
+            echo "$out" >&2
+            exit 1
+          fi
+
+      - name: Set up SSH key
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" >~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$EC2_KNOWN_HOSTS" ]; then
+            # Windows에서 복사한 값의 CRLF를 지운다 (남아 있으면 키를 못 읽어 Host key verification failed).
+            printf '%s\n' "$EC2_KNOWN_HOSTS" | tr -d '\r' >~/.ssh/known_hosts
+          else
+            for _ in 1 2 3 4 5; do
+              ssh-keyscan -T 10 "$EC2_HOST" >~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ] && break
+              sleep 5
+            done
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Allow SSH from home
+        env:
+          TUNNEL_HOME_IP: ${{ secrets.TUNNEL_HOME_IP }}
+        run: |
+          [[ "$TUNNEL_HOME_IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "::error::TUNNEL_HOME_IP 시크릿이 IPv4 주소가 아닙니다"; exit 1; }
+          echo "::add-mask::${TUNNEL_HOME_IP}"
+          # 예전 집 주소 규칙을 지운다. 조회 권한이 없으면 건너뛰고 콘솔에서 지우도록 알린다.
+          if old=$(aws ec2 describe-security-group-rules --filters "Name=group-id,Values=${EC2_SECURITY_GROUP_ID}" \
+            --query "SecurityGroupRules[?Description=='model-tunnel' && CidrIpv4!='${TUNNEL_HOME_IP}/32'].SecurityGroupRuleId" --output text 2>/dev/null); then
+            for id in $old; do
+              aws ec2 revoke-security-group-ingress --group-id "$EC2_SECURITY_GROUP_ID" --security-group-rule-ids "$id" >/dev/null
+              echo "예전 집 주소 규칙 1개를 지웠습니다"
+            done
+          else
+            echo "::warning::보안 그룹 규칙 조회 권한이 없어 예전 집 주소 규칙(설명 model-tunnel)은 콘솔에서 지워 주세요"
+          fi
+          if out=$(aws ec2 authorize-security-group-ingress \
+            --group-id "$EC2_SECURITY_GROUP_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=${TUNNEL_HOME_IP}/32,Description=model-tunnel}]" 2>&1); then
+            echo "집 주소를 22번에 허용했습니다"
+          elif grep -q 'InvalidPermission.Duplicate' <<<"$out"; then
+            echo "집 주소는 이미 허용돼 있습니다"
+          else
+            echo "$out" | sed "s/${TUNNEL_HOME_IP}/<home>/g" >&2
+            exit 1
+          fi
+
+      - name: Install tunnel key on server
+        env:
+          TUNNEL_PUBLIC_KEY: ${{ secrets.TUNNEL_PUBLIC_KEY }}
+        run: |
+          [ -n "$TUNNEL_PUBLIC_KEY" ] || { echo "::error::TUNNEL_PUBLIC_KEY 시크릿이 없습니다"; exit 1; }
+          {
+            printf 'export TUNNEL_PUBLIC_KEY=%q\n' "$TUNNEL_PUBLIC_KEY"
+            cat scripts/model-tunnel-setup.sh
+          } | ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+            "${EC2_USER}@${EC2_HOST}" 'bash -s'
+
+      - name: Revoke SSH from this runner
+        if: always() && env.RUNNER_IP != ''
+        run: |
+          aws ec2 revoke-security-group-ingress \
+            --group-id "$EC2_SECURITY_GROUP_ID" \
+            --protocol tcp --port 22 --cidr "${RUNNER_IP}/32"
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
