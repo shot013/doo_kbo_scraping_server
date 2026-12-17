@@ -10,6 +10,7 @@ import { SQL_MODEL_CHAIN } from './domain/ports/sql-model.port';
 import { QUESTION_LOG_REPOSITORY } from './domain/repositories/question-log.repository';
 import { MemoryAnswerCache } from './infrastructure/cache/answer-cache';
 import { ClaudeAnswerWriter } from './infrastructure/llm/claude-answer-writer';
+import { LocalModelWarmer } from './infrastructure/llm/local-model-warmer';
 import {
   HaikuSqlModel,
   LocalSqlModel,
@@ -26,6 +27,7 @@ import { QuestionLogRepositoryImpl } from './infrastructure/repositories/questio
     AskRecordService,
     AskRecordRetention,
     LocalSqlModel,
+    LocalModelWarmer,
     HaikuSqlModel,
     SonnetSqlModel,
     {
