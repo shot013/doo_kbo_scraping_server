@@ -7,6 +7,7 @@
 | 파일 | 내용 |
 | --- | --- |
 | `questions.json` | 정답 질문 세트 45문항. 쉬움 14, 조건 필요 12, 집계·비교 9, 범위 밖 7, 기록 없음 3 |
+| `questions-holdout.json` | 확인용 새 질문 20문항. 쉬움 6, 조건 필요 5, 집계·비교 5, 범위 밖 2, 기록 없음 2. 지시문을 고칠 때 보지 않고 실력 확인에만 쓴다 |
 | `src/run.ts` | 시험 실행기. 지시문(`buildSqlSystemPrompt`)과 출력 검사(`extractModelAnswer`)는 서버 코드 `src/modules/ask-record/domain`의 것을 그대로 쓴다 |
 | `src/compare.ts` | 정답 SQL과 모델 SQL의 실행 결과 비교 |
 | `results/` | 실행 결과(`<label>.json` 전체 기록, `<label>.md` 요약표) |
@@ -37,9 +38,14 @@ OLLAMA_BASE_URL=https://<터널 주소> npx ts-node --transpile-only eval/ask-re
 # 일부 문항만
 ... --ids E01,C01,O01
 
+# 확인용 새 질문 세트
+... --questions questions-holdout.json
+
 # 채점기 단위 테스트
 npx jest --rootDir eval/ask-record
 ```
+
+서버처럼 실행 오류 때 한 번 더 묻고(`--no-repair`로 끔), 비율 순위에 빠진 규정 조건과 빠진 이름·기준 열을 채운 SQL로 채점한다(`--no-evidence`로 끔).
 
 `--models` 형식: `claude-haiku-5-5@low`처럼 `@` 뒤에 effort(생략하면 low), Ollama는 `ollama:<모델 이름>`.
 비용은 2026-12-16 가격(Haiku 5.5 입력 0.10·출력 0.50, Sonnet 5.5 입력 2·출력 10달러, 1M 토큰당)으로 계산한다.

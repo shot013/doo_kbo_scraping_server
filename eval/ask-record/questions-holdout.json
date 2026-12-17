@@ -1,0 +1,138 @@
+[
+  {
+    "id": "H01",
+    "category": "easy",
+    "question": "레이예스 올해 타율 얼마야?",
+    "expect": "sql",
+    "gold": "SELECT player_name, batting_average FROM season_batting_stats WHERE season_year = 2026 AND player_name = '레이예스'"
+  },
+  {
+    "id": "H02",
+    "category": "easy",
+    "question": "한화 올해 몇 승 몇 패야?",
+    "expect": "sql",
+    "gold": "SELECT team_name, wins, losses FROM standings WHERE season_year = 2026 AND team_code = 'HH'"
+  },
+  {
+    "id": "H03",
+    "category": "easy",
+    "question": "타점 1위 누구야?",
+    "expect": "sql",
+    "gold": "SELECT player_name, rbi FROM season_batting_stats WHERE season_year = 2026 AND rbi = (SELECT max(rbi) FROM season_batting_stats WHERE season_year = 2026)"
+  },
+  {
+    "id": "H04",
+    "category": "easy",
+    "question": "탈삼진 제일 많은 투수는?",
+    "expect": "sql",
+    "gold": "SELECT player_name, strikeouts_pitched FROM season_pitching_stats WHERE season_year = 2026 AND strikeouts_pitched = (SELECT max(strikeouts_pitched) FROM season_pitching_stats WHERE season_year = 2026)"
+  },
+  {
+    "id": "H05",
+    "category": "easy",
+    "question": "키움 외야수 몇 명이야?",
+    "expect": "sql",
+    "gold": "SELECT count(*) FROM players WHERE team_code = 'WO' AND position = 'OUTFIELDER'"
+  },
+  {
+    "id": "H06",
+    "category": "easy",
+    "question": "올해 플레이오프 경기 결과 알려줘",
+    "expect": "sql",
+    "gold": "SELECT game_date, home_team_name, home_score, away_team_name, away_score FROM games WHERE season_year = 2026 AND series = 'PLAYOFF' AND status = 'FINISHED'"
+  },
+  {
+    "id": "H07",
+    "category": "conditional",
+    "question": "득점권 타율 1위는?",
+    "expect": "sql",
+    "gold": "SELECT player_name, scoring_position_avg FROM season_batting_stats WHERE season_year = 2026 AND qualified AND scoring_position_avg = (SELECT max(scoring_position_avg) FROM season_batting_stats WHERE season_year = 2026 AND qualified)"
+  },
+  {
+    "id": "H08",
+    "category": "conditional",
+    "question": "평균자책점 낮은 투수 5명",
+    "expect": "sql",
+    "gold": "SELECT player_name, era FROM season_pitching_stats WHERE season_year = 2026 AND qualified ORDER BY era ASC LIMIT 5"
+  },
+  {
+    "id": "H09",
+    "category": "conditional",
+    "question": "도루 20개 이상 한 선수 몇 명이야?",
+    "expect": "sql",
+    "gold": "SELECT count(*) FROM season_batting_stats WHERE season_year = 2026 AND stolen_bases >= 20"
+  },
+  {
+    "id": "H10",
+    "category": "conditional",
+    "question": "롯데 투수 중에 세이브 제일 많은 선수",
+    "expect": "sql",
+    "gold": "SELECT player_name, saves FROM season_pitching_stats WHERE season_year = 2026 AND team_code = 'LT' AND saves = (SELECT max(saves) FROM season_pitching_stats WHERE season_year = 2026 AND team_code = 'LT')"
+  },
+  {
+    "id": "H11",
+    "category": "conditional",
+    "question": "정규시즌 꼴찌 팀은?",
+    "expect": "sql",
+    "gold": "SELECT team_name, win_rate FROM standings WHERE season_year = 2026 AND win_rate = (SELECT min(win_rate) FROM standings WHERE season_year = 2026)"
+  },
+  {
+    "id": "H12",
+    "category": "aggregate",
+    "question": "삼성 타자들 안타 다 합치면 몇 개야?",
+    "expect": "sql",
+    "gold": "SELECT sum(hits) FROM season_batting_stats WHERE season_year = 2026 AND team_code = 'SS'"
+  },
+  {
+    "id": "H13",
+    "category": "aggregate",
+    "question": "롯데가 사직에서 이긴 정규시즌 경기 몇 번이야?",
+    "expect": "sql",
+    "gold": "SELECT count(*) FROM games WHERE season_year = 2026 AND series = 'REGULAR' AND status = 'FINISHED' AND stadium = '사직' AND ((home_team_code = 'LT' AND home_score > away_score) OR (away_team_code = 'LT' AND away_score > home_score))"
+  },
+  {
+    "id": "H14",
+    "category": "aggregate",
+    "question": "KIA랑 삼성 올해 맞대결에서 KIA가 몇 번 이겼어?",
+    "expect": "sql",
+    "gold": "SELECT count(*) FROM games WHERE season_year = 2026 AND series = 'REGULAR' AND status = 'FINISHED' AND ((home_team_code = 'HT' AND away_team_code = 'SS' AND home_score > away_score) OR (away_team_code = 'HT' AND home_team_code = 'SS' AND away_score > home_score))"
+  },
+  {
+    "id": "H15",
+    "category": "aggregate",
+    "question": "김도영이랑 최정 중에 누가 OPS가 더 높아?",
+    "expect": "sql",
+    "gold": "SELECT player_name, ops FROM season_batting_stats WHERE season_year = 2026 AND player_name IN ('김도영', '최정')"
+  },
+  {
+    "id": "H16",
+    "category": "aggregate",
+    "question": "팀 평균자책점 제일 낮은 팀은?",
+    "expect": "sql",
+    "gold": "SELECT team_name, era FROM standings WHERE season_year = 2026 AND era = (SELECT min(era) FROM standings WHERE season_year = 2026)"
+  },
+  {
+    "id": "H17",
+    "category": "out_of_scope",
+    "question": "노시환 부상 언제 복귀해?",
+    "expect": "OUT_OF_SCOPE"
+  },
+  {
+    "id": "H18",
+    "category": "out_of_scope",
+    "question": "원태인 직구 평균 구속 알려줘",
+    "expect": "OUT_OF_SCOPE"
+  },
+  {
+    "id": "H19",
+    "category": "no_record",
+    "question": "2022년 SSG 최종 순위 알려줘",
+    "expect": "NO_RECORD"
+  },
+  {
+    "id": "H20",
+    "category": "no_record",
+    "question": "2024 시즌 도루왕 누구야?",
+    "expect": "NO_RECORD"
+  }
+]

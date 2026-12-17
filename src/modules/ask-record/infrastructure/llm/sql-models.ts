@@ -3,7 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import type {
   LlmCompletion,
   SqlModelClient,
+  SqlRepair,
 } from '../../domain/ports/sql-model.port';
+import { buildRepairRequest } from '../../domain/sql-prompt';
 import { callAnthropic } from './anthropic-messages';
 
 export const LOCAL_SQL_TIMEOUT_MS = 3000;
@@ -38,7 +40,11 @@ export class LocalSqlModel implements SqlModelClient {
     );
   }
 
-  async complete(system: string, question: string): Promise<LlmCompletion> {
+  async complete(
+    system: string,
+    question: string,
+    repair?: SqlRepair,
+  ): Promise<LlmCompletion> {
     const base = this.config.get<string>('LOCAL_SQL_MODEL_URL', '');
     const auth = this.config.get<string>('LOCAL_SQL_MODEL_AUTH');
     const response = await fetch(`${base.replace(/\/$/, '')}/api/chat`, {
@@ -56,6 +62,12 @@ export class LocalSqlModel implements SqlModelClient {
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: question },
+          ...(repair
+            ? [
+                { role: 'assistant', content: repair.previous },
+                { role: 'user', content: buildRepairRequest(repair.error) },
+              ]
+            : []),
         ],
       }),
     });
@@ -86,13 +98,19 @@ abstract class ClaudeSqlModel implements SqlModelClient {
     return Boolean(this.config.get<string>('ANTHROPIC_API_KEY'));
   }
 
-  complete(system: string, question: string): Promise<LlmCompletion> {
+  complete(
+    system: string,
+    question: string,
+    repair?: SqlRepair,
+  ): Promise<LlmCompletion> {
     return callAnthropic({
       apiKey: this.config.get<string>('ANTHROPIC_API_KEY', ''),
       model: this.name,
       effort: 'low',
       system,
-      user: question,
+      user: repair
+        ? `${question}\n\n직전 답:\n${repair.previous}\n\n${buildRepairRequest(repair.error)}`
+        : question,
       maxTokens: SQL_MAX_TOKENS,
       timeoutMs: this.timeoutMs,
     });

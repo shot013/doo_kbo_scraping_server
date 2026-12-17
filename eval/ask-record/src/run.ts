@@ -10,6 +10,8 @@ import {
   extractModelAnswer as extractAnswer,
   ModelSqlAnswer as ModelAnswer,
 } from '../../../src/modules/ask-record/domain/sql-guard';
+import { applyQualifiedDefault } from '../../../src/modules/ask-record/domain/qualified-default';
+import { completeEvidenceColumns } from '../../../src/modules/ask-record/domain/evidence-columns';
 import { buildSqlSystemPrompt } from '../../../src/modules/ask-record/domain/sql-prompt';
 import {
   anthropicAdapter,
@@ -43,11 +45,15 @@ interface Outcome {
   outputTokens: number;
   cacheReadTokens: number;
   costUsd: number;
+  /** 첫 답이 실행되지 않아 오류를 보여 주고 다시 물었는지 */
+  repaired: boolean;
 }
 
 const ROOT = join(__dirname, '..');
 const STATEMENT_TIMEOUT_MS = 2000;
 const MAX_ROWS = 10;
+/** 서버 REPAIR_DEADLINE_MS와 같다. 첫 답이 이보다 늦으면 다시 묻지 않는다. */
+const REPAIR_DEADLINE_MS = 12_000;
 
 function arg(name: string): string | undefined {
   const index = process.argv.indexOf(`--${name}`);
@@ -62,6 +68,33 @@ async function runSql(db: QueryRunner, sql: string): Promise<Row[]> {
   } finally {
     await db.query('ROLLBACK');
   }
+}
+
+/** 서버가 다시 묻는 경우(형식 오류, 실행 오류)면 그 오류 문장, 아니면 null. */
+async function badOutputError(
+  db: QueryRunner,
+  answer: ModelAnswer,
+): Promise<string | null> {
+  if (answer.kind === 'invalid') return answer.reason;
+  if (answer.kind !== 'sql') return null;
+  try {
+    await runSql(db, answer.sql);
+    return null;
+  } catch (error) {
+    return `sql ${(error as Error).message}`;
+  }
+}
+
+function sumReplies(first: ModelReply, second: ModelReply): ModelReply {
+  return {
+    text: second.text,
+    latencyMs: first.latencyMs + second.latencyMs,
+    inputTokens: first.inputTokens + second.inputTokens,
+    outputTokens: first.outputTokens + second.outputTokens,
+    cacheReadTokens: first.cacheReadTokens + second.cacheReadTokens,
+    cacheWriteTokens: first.cacheWriteTokens + second.cacheWriteTokens,
+    costUsd: first.costUsd + second.costUsd,
+  };
 }
 
 function goldAdapter(questions: Question[]): ModelAdapter {
@@ -213,10 +246,27 @@ function summarize(outcomes: Outcome[], categories: string[]): string {
 async function main(): Promise<void> {
   const specs = (arg('models') ?? 'gold').split(',');
   const ids = arg('ids')?.split(',');
+  // 서버처럼 실행되지 않는 답은 오류를 보여 주고 한 번 더 묻는다. --no-repair로 끈다.
+  const repair = !process.argv.includes('--no-repair');
+  // 서버처럼 비율 순위에 규정 조건을, 빠진 이름 열과 기준 열을 채운 SQL로 채점한다. --no-evidence로 끈다.
+  const evidence = !process.argv.includes('--no-evidence');
+  const parse = (text: string, question: string): ModelAnswer => {
+    const answer = extractAnswer(text);
+    return evidence && answer.kind === 'sql'
+      ? {
+          kind: 'sql',
+          sql: completeEvidenceColumns(
+            applyQualifiedDefault(answer.sql, question),
+          ),
+        }
+      : answer;
+  };
   const label =
     arg('label') ?? new Date().toISOString().slice(0, 16).replace(/[:T]/g, '');
   const questions = (
-    JSON.parse(readFileSync(join(ROOT, 'questions.json'), 'utf8')) as Question[]
+    JSON.parse(
+      readFileSync(join(ROOT, arg('questions') ?? 'questions.json'), 'utf8'),
+    ) as Question[]
   ).filter((q) => !ids || ids.includes(q.id));
 
   const dataSource = new DataSource({
@@ -253,7 +303,26 @@ async function main(): Promise<void> {
           costUsd: 0,
         };
       }
-      const answer = extractAnswer(reply.text);
+      let answer = parse(reply.text, q.question);
+      let repaired = false;
+      const error = repair ? await badOutputError(db, answer) : null;
+      if (error && reply.latencyMs < REPAIR_DEADLINE_MS) {
+        repaired = true;
+        const first = reply;
+        try {
+          const second = await adapter.ask(system, q.question, {
+            previous: first.text,
+            error,
+          });
+          reply = sumReplies(first, second);
+        } catch (caught) {
+          reply = {
+            ...first,
+            text: `ERROR ${(caught as Error).message}`,
+          };
+        }
+        answer = parse(reply.text, q.question);
+      }
       const graded = await grade(db, q, answer);
       outcomes.push({
         id: q.id,
@@ -271,9 +340,10 @@ async function main(): Promise<void> {
         outputTokens: reply.outputTokens,
         cacheReadTokens: reply.cacheReadTokens,
         costUsd: reply.costUsd,
+        repaired,
       });
       console.log(
-        `${adapter.label} ${q.id} ${graded.pass ? 'PASS' : 'FAIL'} ${reply.latencyMs}ms ${graded.reason}`,
+        `${adapter.label} ${q.id} ${graded.pass ? 'PASS' : 'FAIL'} ${reply.latencyMs}ms ${repaired ? '(repaired) ' : ''}${graded.reason}`,
       );
     }
   }

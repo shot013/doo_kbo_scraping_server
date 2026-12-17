@@ -17,6 +17,7 @@ import {
   GLOBAL_DAILY_LIMIT_KEY,
   INSTALL_DAILY_LIMIT_KEY,
   readLimit,
+  REPAIR_DEADLINE_MS,
 } from './ask-record.service';
 
 const INSTALL_DAILY_LIMIT = 20;
@@ -270,6 +271,34 @@ describe('AskRecordService', () => {
     });
   });
 
+  it('adds the missing name column before running the model sql', async () => {
+    const haiku = model(
+      'haiku',
+      "```sql\nSELECT home_runs FROM season_batting_stats WHERE season_year = 2026 AND player_name = '오스틴'\n```",
+    );
+    const { service, run } = setup({ models: [haiku] });
+
+    await service.ask(INSTALL, '오스틴 홈런 몇 개야?', NOW);
+
+    expect(run).toHaveBeenCalledWith(
+      "SELECT player_name, team_name, home_runs FROM season_batting_stats WHERE season_year = 2026 AND player_name = '오스틴'",
+    );
+  });
+
+  it('adds the qualified filter to a rate leaderboard before running it', async () => {
+    const haiku = model(
+      'haiku',
+      '```sql\nSELECT player_name, era FROM season_pitching_stats WHERE season_year = 2026 ORDER BY era LIMIT 5\n```',
+    );
+    const { service, run } = setup({ models: [haiku] });
+
+    await service.ask(INSTALL, '평균자책점 낮은 투수 5명', NOW);
+
+    expect(run).toHaveBeenCalledWith(
+      'SELECT player_name, era FROM season_pitching_stats WHERE qualified = true AND (season_year = 2026) ORDER BY era LIMIT 5',
+    );
+  });
+
   it('gives the next model one more try after a bad output', async () => {
     const haiku = model('haiku', 'SELECT * FROM app_events');
     const sonnet = model('sonnet', HR_SQL);
@@ -277,6 +306,73 @@ describe('AskRecordService', () => {
     const outcome = await service.ask(INSTALL, '질문', NOW);
     expect(outcome.kind).toBe('answer');
     expect(completed[0]).toMatchObject({ model: 'sonnet', attempts: 2 });
+  });
+
+  it('asks the last model once more with the error and answers', async () => {
+    const BAD_SQL =
+      "SELECT team_name FROM standings WHERE season_year = 2026 AND series = 'REGULAR'";
+    const local = model('local', BAD_SQL);
+    local.complete
+      .mockResolvedValueOnce({
+        text: BAD_SQL,
+        inputTokens: 10,
+        outputTokens: 5,
+        costUsd: 0,
+      })
+      .mockResolvedValueOnce({
+        text: HR_SQL,
+        inputTokens: 10,
+        outputTokens: 5,
+        costUsd: 0,
+      });
+    const { service, completed, run } = setup({ models: [local] });
+    run.mockRejectedValueOnce(new Error('column "series" does not exist'));
+
+    const outcome = await service.ask(INSTALL, '질문', NOW);
+
+    expect(outcome.kind).toBe('answer');
+    expect(local.complete).toHaveBeenCalledTimes(2);
+    expect(local.complete).toHaveBeenNthCalledWith(
+      2,
+      expect.any(String),
+      '질문',
+      {
+        previous: BAD_SQL,
+        error: 'sql column "series" does not exist',
+      },
+    );
+    expect(completed[0]).toMatchObject({
+      status: 'ANSWERED',
+      model: 'local',
+      attempts: 2,
+      sql: HR_SQL,
+    });
+  });
+
+  it('gives up after the repaired answer also fails', async () => {
+    const local = model('local', 'SELECT * FROM app_events');
+    const { service, completed } = setup({ models: [local] });
+
+    await expect(service.ask(INSTALL, '질문', NOW)).resolves.toEqual({
+      kind: 'error',
+    });
+    expect(local.complete).toHaveBeenCalledTimes(2);
+    expect(completed[0]).toMatchObject({ status: 'ERROR', attempts: 2 });
+  });
+
+  it('does not ask again once the repair deadline has passed', async () => {
+    const local = model('local', 'SELECT * FROM app_events');
+    const { service, completed } = setup({ models: [local] });
+    const now = jest.spyOn(Date, 'now');
+    now.mockReturnValueOnce(0).mockReturnValueOnce(0);
+    now.mockReturnValue(REPAIR_DEADLINE_MS);
+
+    await expect(service.ask(INSTALL, '질문', NOW)).resolves.toEqual({
+      kind: 'error',
+    });
+    now.mockRestore();
+    expect(local.complete).toHaveBeenCalledTimes(1);
+    expect(completed[0]).toMatchObject({ status: 'ERROR', attempts: 1 });
   });
 
   it('stops after two bad outputs and records the error', async () => {

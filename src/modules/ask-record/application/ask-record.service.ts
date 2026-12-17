@@ -16,7 +16,7 @@ import type { AnswerWriter } from '../domain/ports/answer-writer.port';
 import { RECORD_QUERY } from '../domain/ports/record-query.port';
 import type { RecordQuery } from '../domain/ports/record-query.port';
 import { SQL_MODEL_CHAIN } from '../domain/ports/sql-model.port';
-import type { SqlModelClient } from '../domain/ports/sql-model.port';
+import type { SqlModelClient, SqlRepair } from '../domain/ports/sql-model.port';
 import { QUESTION_LOG_REPOSITORY } from '../domain/repositories/question-log.repository';
 import type {
   QuestionLogRepository,
@@ -24,6 +24,8 @@ import type {
   RatingOutcome,
 } from '../domain/repositories/question-log.repository';
 import { isEmptyResult, toResultTable } from '../domain/result-table';
+import { completeEvidenceColumns } from '../domain/evidence-columns';
+import { applyQualifiedDefault } from '../domain/qualified-default';
 import { extractModelAnswer } from '../domain/sql-guard';
 import { buildSqlSystemPrompt } from '../domain/sql-prompt';
 
@@ -34,8 +36,16 @@ import { buildSqlSystemPrompt } from '../domain/sql-prompt';
 export const INSTALL_DAILY_LIMIT_KEY = 'ASK_RECORD_INSTALL_DAILY_LIMIT';
 export const GLOBAL_DAILY_LIMIT_KEY = 'ASK_RECORD_GLOBAL_DAILY_LIMIT';
 export const ANSWER_CACHE_TTL_MS = 5 * 60 * 1000;
-/** 모델이 형식에 맞지 않는 답이나 실행되지 않는 SQL을 낸 횟수가 이만큼이면 멈춘다(첫 시도 + 다음 모델 1회). */
+/**
+ * 모델이 형식에 맞지 않는 답이나 실행되지 않는 SQL을 낸 횟수가 이만큼이면 멈춘다
+ * (첫 시도 + 다음 모델 1회, 또는 마지막 모델이면 같은 모델에 고쳐 달라고 1회).
+ */
 export const MAX_BAD_OUTPUTS = 2;
+/**
+ * 질문을 받은 뒤 이 시간이 지났으면 고쳐 달라고 다시 묻지 않는다. 로컬 모델 제한(15초)을 더해도
+ * 앱의 답 기다림 30초 안에 끝나게 한다.
+ */
+export const REPAIR_DEADLINE_MS = 12_000;
 
 export type AskOutcome =
   | { kind: 'answer'; body: AskAnswer }
@@ -192,80 +202,113 @@ export class AskRecordService {
     return null;
   }
 
-  /** 모델을 순서대로 시도한다. 응답 없음은 다음 모델로 넘기고, 잘못된 답은 MAX_BAD_OUTPUTS번까지 본다. */
+  /**
+   * 모델을 순서대로 시도한다. 응답 없음은 다음 모델로 넘기고, 잘못된 답은 MAX_BAD_OUTPUTS번까지 본다.
+   * 넘길 다음 모델이 없는 마지막 모델이 잘못된 답을 내면, 오류 문장을 보여 주고 한 번 고치게 한다.
+   */
   private async resolve(
     question: string,
     baseSeason: number,
     seasons: number[],
   ): Promise<Resolution> {
     const system = buildSqlSystemPrompt(baseSeason, seasons);
+    const started = Date.now();
+    const models = this.models.filter((m) => m.isConfigured());
     let attempts = 0;
     let badOutputs = 0;
     let costUsd = 0;
     let lastSql: string | null = null;
     let lastError = 'no sql model configured';
 
-    for (const model of this.models.filter((m) => m.isConfigured())) {
-      attempts += 1;
-      let text: string;
-      try {
-        const completion = await model.complete(system, question);
-        costUsd += completion.costUsd;
-        text = completion.text;
-      } catch (error) {
-        lastError = `${model.name}: ${error instanceof Error ? error.message : String(error)}`;
-        continue;
-      }
-      const parsed = extractModelAnswer(text);
-      if (parsed.kind === 'OUT_OF_SCOPE' || parsed.kind === 'NO_RECORD') {
-        return {
-          answer: emptyAnswer(parsed.kind, model.name),
-          attempts,
-          costUsd,
-        };
-      }
-      if (parsed.kind === 'invalid') {
-        lastError = `${model.name}: ${parsed.reason}`;
-      } else {
-        lastSql = parsed.sql;
+    for (const [index, model] of models.entries()) {
+      let repair: SqlRepair | undefined;
+      for (;;) {
+        attempts += 1;
+        let text: string;
         try {
-          const raw = await this.recordQuery.run(parsed.sql);
-          if (isEmptyResult(raw)) {
-            return {
-              answer: {
-                ...emptyAnswer('NO_RECORD', model.name),
-                sql: parsed.sql,
-              },
-              attempts,
-              costUsd,
-            };
-          }
-          const table = toResultTable(raw);
-          const basis = buildBasis(parsed.sql, baseSeason);
-          const written = await this.writeAnswer(question, basis, table);
-          costUsd += written.costUsd;
+          const completion = await model.complete(system, question, repair);
+          costUsd += completion.costUsd;
+          text = completion.text;
+        } catch (error) {
+          lastError = `${model.name}: ${error instanceof Error ? error.message : String(error)}`;
+          break;
+        }
+        const parsed = extractModelAnswer(text);
+        if (parsed.kind === 'OUT_OF_SCOPE' || parsed.kind === 'NO_RECORD') {
           return {
-            answer: {
-              status: 'ANSWERED',
-              answer: written.text,
-              basis,
-              columns: table.columns,
-              rows: table.rows,
-              hasMore: table.hasMore,
-              sql: parsed.sql,
-              model: model.name,
-            },
+            answer: emptyAnswer(parsed.kind, model.name),
             attempts,
             costUsd,
           };
-        } catch (error) {
-          lastError = `${model.name}: sql ${error instanceof Error ? error.message : String(error)}`;
         }
+        let error: string;
+        if (parsed.kind === 'invalid') {
+          error = parsed.reason;
+        } else {
+          lastSql = completeEvidenceColumns(
+            applyQualifiedDefault(parsed.sql, question),
+          );
+          try {
+            return await this.answerWith(
+              question,
+              lastSql,
+              baseSeason,
+              model.name,
+              attempts,
+              costUsd,
+            );
+          } catch (caught) {
+            error = `sql ${caught instanceof Error ? caught.message : String(caught)}`;
+          }
+        }
+        lastError = `${model.name}: ${error}`;
+        badOutputs += 1;
+        if (badOutputs >= MAX_BAD_OUTPUTS) {
+          throw new AskFailure(lastError, attempts, costUsd, lastSql);
+        }
+        const isLast = index === models.length - 1;
+        const inTime = Date.now() - started < REPAIR_DEADLINE_MS;
+        if (repair || !isLast || !inTime) break;
+        repair = { previous: text, error };
       }
-      badOutputs += 1;
-      if (badOutputs >= MAX_BAD_OUTPUTS) break;
     }
     throw new AskFailure(lastError, attempts, costUsd, lastSql);
+  }
+
+  /** 모델이 쓴 SQL을 읽기 전용 계정으로 실행해 답을 만든다. 실행 오류는 그대로 던진다. */
+  private async answerWith(
+    question: string,
+    sql: string,
+    baseSeason: number,
+    modelName: string,
+    attempts: number,
+    costUsd: number,
+  ): Promise<Resolution> {
+    const raw = await this.recordQuery.run(sql);
+    if (isEmptyResult(raw)) {
+      return {
+        answer: { ...emptyAnswer('NO_RECORD', modelName), sql },
+        attempts,
+        costUsd,
+      };
+    }
+    const table = toResultTable(raw);
+    const basis = buildBasis(sql, baseSeason);
+    const written = await this.writeAnswer(question, basis, table);
+    return {
+      answer: {
+        status: 'ANSWERED',
+        answer: written.text,
+        basis,
+        columns: table.columns,
+        rows: table.rows,
+        hasMore: table.hasMore,
+        sql,
+        model: modelName,
+      },
+      attempts,
+      costUsd: costUsd + written.costUsd,
+    };
   }
 
   private async writeAnswer(
