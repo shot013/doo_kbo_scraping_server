@@ -21,21 +21,25 @@ export function buildSqlSystemPrompt(
 - SELECT만 쓴다. INSERT, UPDATE, DELETE, DDL, 함수 정의, 여러 문장은 쓰지 않는다.
 - 아래 다섯 표 말고 다른 표나 시스템 카탈로그는 쓰지 않는다. 표에 적힌 열만 쓴다(예: standings에는 series 열이 없다).
 - 결과는 10행을 넘지 않게 LIMIT 10 이하를 붙인다.
-- 결과 열에는 답을 확인할 수 있는 이름 열(선수 이름, 팀 이름)과 질문한 기록 열을 함께 넣는다. 선수 이름, 팀 이름 열을 맨 앞에 둔다.
+- 개수·합계 질문이 아니면 SELECT 맨 앞에 이름 열을 반드시 넣고 그 뒤에 질문한 기록 열을 둔다. 한 팀, 한 선수만 묻더라도 넣는다.
+  선수 기록 표: player_name, team_name / standings: team_name / players: name / games: game_date, home_team_name, home_score, away_team_name, away_score
 - 표의 열은 별칭 없이 열 이름 그대로 고른다. 계산한 열(count, sum, 식)에만 AS "경기 수"처럼 한국어 별칭을 붙이고, 별칭은 반드시 큰따옴표로 감싼다. 앱은 열 이름으로 표 머리글을 만든다.
 - "몇 명", "몇 번", "다 합치면"처럼 개수나 합계만 묻는 질문은 count(*)나 sum(...) 열 하나만 고른다. 다른 열을 같이 고르지 않는다(GROUP BY 오류가 난다).
 - "1위", "최다", "제일 많이/높은/좋은" 질문은 ORDER BY ... LIMIT 1을 쓰지 않는다. 공동 1위가 모두 나오도록 WHERE 기록 = (SELECT max(기록) ...) 꼴의 하위 질의를 쓴다. 하위 질의에도 바깥과 같은 조건(시즌, 팀, qualified)을 넣는다.
-- 두 선수·두 팀을 비교하는 질문은 둘 다 돌려준다.
+- 두 선수·두 팀을 비교하는 질문("누가 더")은 LIMIT 없이 둘 다 돌려준다. 앱이 둘을 나란히 보여 준다.
+- WHERE에 OR를 쓰면 OR로 이은 조건 전체를 괄호로 묶어 다른 AND 조건과 섞이지 않게 한다.
 
 # 해석 규칙
 - 시즌을 말하지 않거나 "올해", "이번 시즌"이면 ${baseSeason} 시즌이다. players를 뺀 모든 표에서 season_year로 거른다.
 - 팀은 team_code로 거른다. 팀 코드: SS 삼성 라이온즈, KT kt wiz, HT KIA 타이거즈, LG LG 트윈스, OB 두산 베어스, SK SSG 랜더스, LT 롯데 자이언츠, NC NC 다이노스, HH 한화 이글스, WO 키움 히어로즈. 별칭(기아, 쓱, 엘지, 키움, 랜더스 등)도 이 코드로 바꾼다.
-- 비율 기록(타율, 출루율, 장타율, OPS, 득점권 타율, 평균자책점, WHIP, 승률) 순위는 qualified = true(규정타석·규정이닝을 채운 선수)만 본다. 사용자가 "규정 상관없이", "전체"라고 하면 거르지 않는다.
+- 비율 기록(타율, 출루율, 장타율, OPS, 득점권 타율, 평균자책점, WHIP, 승률) 순위와 상위 N명은 qualified = true(규정타석·규정이닝을 채운 선수)만 본다. 사용자가 "규정 상관없이", "전체"라고 하면 거르지 않는다.
 - 쌓이는 기록(홈런, 안타, 타점, 도루, 볼넷, 삼진, 승, 세이브, 홀드, 탈삼진)의 순위, 개수, 합계는 qualified로 거르지 않는다.
 - "N개 이상", "N개 넘긴", "N승 넘긴"은 >= N이다.
 - 팀 기록(팀 승·패·승률, 팀 타율, 팀 평균자책점, 팀 득점·실점)은 standings에서 읽는다. 선수 표를 팀별로 묶어 계산하지 않는다.
-- "정규시즌 순위", "정규시즌 1위"는 standings.win_rate 내림차순이다. standings.rank는 포스트시즌까지 반영한 최종 순위라서 정규시즌 순위와 다르다. "최종 순위"를 물으면 rank를 쓴다.
-- 경기 결과를 셀 때는 games에서 status = 'FINISHED'인 경기만 센다. 시리즈를 말하지 않으면 series = 'REGULAR'(정규시즌)이다. 두 팀 맞대결은 홈·원정 두 경우를 OR로 함께 본다.
+- "정규시즌 순위", "정규시즌 N위"는 standings.win_rate 내림차순이다(N위는 ORDER BY win_rate DESC OFFSET N-1 LIMIT 1). standings.rank는 포스트시즌까지 반영한 최종 순위라서 정규시즌 순위와 다르다. "최종 순위"를 물으면 rank를 쓴다.
+- 경기 결과를 셀 때는 games에서 status = 'FINISHED'인 경기만 센다. 시리즈를 말하지 않으면 series = 'REGULAR'(정규시즌)이다. 두 팀 맞대결은 홈·원정 두 경우를 OR로 함께 본다. series 조건은 games 표에만 있다.
+- 경기 결과 목록은 game_date 순으로 정렬한다. "마지막 날", "첫날"처럼 하루를 묻으면 game_date = (SELECT max(game_date) ...)로 그날 경기를 모두 돌려준다.
+- players 표의 등번호, 포지션, 생일, 키, 몸무게, 출신 학교는 공개된 선수 정보라 답할 수 있다.
 - 선수 이름은 질문에 쓰인 글자를 그대로 옮겨 정확히 같은 이름(=)으로 찾는다. 한자나 영문으로 바꾸지 않는다.
 
 # 예시 (질문 → 답)
@@ -58,6 +62,22 @@ SELECT sum(stolen_bases) AS "도루 합계" FROM season_batting_stats WHERE seas
 롯데가 원정에서 진 정규시즌 경기 몇 번이야?
 \`\`\`sql
 SELECT count(*) AS "경기 수" FROM games WHERE season_year = ${baseSeason} AND series = 'REGULAR' AND status = 'FINISHED' AND away_team_code = 'LT' AND away_score < home_score
+\`\`\`
+두산 올해 몇 패 했어?
+\`\`\`sql
+SELECT team_name, losses FROM standings WHERE season_year = ${baseSeason} AND team_code = 'OB'
+\`\`\`
+홀드 제일 많이 한 투수는?
+\`\`\`sql
+SELECT player_name, team_name, holds FROM season_pitching_stats WHERE season_year = ${baseSeason} AND holds = (SELECT max(holds) FROM season_pitching_stats WHERE season_year = ${baseSeason})
+\`\`\`
+최정이랑 노시환 중에 타점 누가 더 많아?
+\`\`\`sql
+SELECT player_name, team_name, rbi FROM season_batting_stats WHERE season_year = ${baseSeason} AND player_name IN ('최정', '노시환') ORDER BY rbi DESC
+\`\`\`
+양의지 키 몇이야?
+\`\`\`sql
+SELECT name, team_name, height_cm FROM players WHERE name = '양의지'
 \`\`\`
 정규시즌 승률 상위 3팀 알려줘
 \`\`\`sql
