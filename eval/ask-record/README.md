@@ -45,5 +45,7 @@ OLLAMA_BASE_URL=https://<터널 주소> npx ts-node --transpile-only eval/ask-re
 npx jest --rootDir eval/ask-record
 ```
 
+서버처럼 실행 오류 때 한 번 더 묻고(`--no-repair`로 끔), 빠진 이름·기준 열을 채운 SQL로 채점한다(`--no-evidence`로 끔).
+
 `--models` 형식: `claude-haiku-5-5@low`처럼 `@` 뒤에 effort(생략하면 low), Ollama는 `ollama:<모델 이름>`.
 비용은 2026-12-16 가격(Haiku 5.5 입력 0.10·출력 0.50, Sonnet 5.5 입력 2·출력 10달러, 1M 토큰당)으로 계산한다.

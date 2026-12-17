@@ -271,6 +271,20 @@ describe('AskRecordService', () => {
     });
   });
 
+  it('adds the missing name column before running the model sql', async () => {
+    const haiku = model(
+      'haiku',
+      "```sql\nSELECT home_runs FROM season_batting_stats WHERE season_year = 2026 AND player_name = '오스틴'\n```",
+    );
+    const { service, run } = setup({ models: [haiku] });
+
+    await service.ask(INSTALL, '오스틴 홈런 몇 개야?', NOW);
+
+    expect(run).toHaveBeenCalledWith(
+      "SELECT player_name, team_name, home_runs FROM season_batting_stats WHERE season_year = 2026 AND player_name = '오스틴'",
+    );
+  });
+
   it('gives the next model one more try after a bad output', async () => {
     const haiku = model('haiku', 'SELECT * FROM app_events');
     const sonnet = model('sonnet', HR_SQL);
