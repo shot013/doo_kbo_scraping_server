@@ -21,4 +21,17 @@ describe('buildSqlSystemPrompt', () => {
       expect(prompt).toContain(`${table} — `);
     }
   });
+
+  it('예시의 기록 없음 질문은 있는 시즌보다 앞선 해를 쓴다', () => {
+    const prompt = buildSqlSystemPrompt(2027, [2026, 2027]);
+
+    expect(prompt).toContain('2025년 타점왕 누구야?\nNO_RECORD');
+  });
+
+  it('예시 SQL은 기준 시즌으로 거른다', () => {
+    const prompt = buildSqlSystemPrompt(2027, [2026, 2027]);
+
+    expect(prompt).toContain('season_year = 2027');
+    expect(prompt).not.toContain('season_year = 2026');
+  });
 });
