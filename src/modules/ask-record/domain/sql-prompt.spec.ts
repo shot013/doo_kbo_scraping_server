@@ -1,4 +1,8 @@
-import { buildSqlSystemPrompt } from './sql-prompt';
+import {
+  buildRepairRequest,
+  buildSqlSystemPrompt,
+  REPAIR_ERROR_MAX_CHARS,
+} from './sql-prompt';
 
 describe('buildSqlSystemPrompt', () => {
   it('기준 시즌과 있는 시즌 목록을 지시문에 넣는다', () => {
@@ -57,5 +61,21 @@ describe('buildSqlSystemPrompt', () => {
 
     expect(comparison).toContain("IN ('최정', '노시환')");
     expect(comparison).not.toContain('LIMIT');
+  });
+});
+
+describe('buildRepairRequest', () => {
+  it('오류 문장을 한 줄로 붙이고 다시 답하라고 한다', () => {
+    const text = buildRepairRequest('sql column "series"\n does not exist');
+
+    expect(text).toContain('오류가 났다: sql column "series" does not exist');
+    expect(text).toContain('출력 규칙대로 다시 답하라');
+  });
+
+  it('긴 오류 문장은 자른다', () => {
+    const text = buildRepairRequest('x'.repeat(1000));
+
+    expect(text).toContain('x'.repeat(REPAIR_ERROR_MAX_CHARS));
+    expect(text).not.toContain('x'.repeat(REPAIR_ERROR_MAX_CHARS + 1));
   });
 });
