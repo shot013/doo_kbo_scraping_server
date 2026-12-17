@@ -24,6 +24,7 @@ import type {
   RatingOutcome,
 } from '../domain/repositories/question-log.repository';
 import { isEmptyResult, toResultTable } from '../domain/result-table';
+import { completeEvidenceColumns } from '../domain/evidence-columns';
 import { extractModelAnswer } from '../domain/sql-guard';
 import { buildSqlSystemPrompt } from '../domain/sql-prompt';
 
@@ -243,11 +244,11 @@ export class AskRecordService {
         if (parsed.kind === 'invalid') {
           error = parsed.reason;
         } else {
-          lastSql = parsed.sql;
+          lastSql = completeEvidenceColumns(parsed.sql);
           try {
             return await this.answerWith(
               question,
-              parsed.sql,
+              lastSql,
               baseSeason,
               model.name,
               attempts,

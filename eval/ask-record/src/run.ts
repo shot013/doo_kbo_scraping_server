@@ -10,6 +10,7 @@ import {
   extractModelAnswer as extractAnswer,
   ModelSqlAnswer as ModelAnswer,
 } from '../../../src/modules/ask-record/domain/sql-guard';
+import { completeEvidenceColumns } from '../../../src/modules/ask-record/domain/evidence-columns';
 import { buildSqlSystemPrompt } from '../../../src/modules/ask-record/domain/sql-prompt';
 import {
   anthropicAdapter,
@@ -246,6 +247,14 @@ async function main(): Promise<void> {
   const ids = arg('ids')?.split(',');
   // 서버처럼 실행되지 않는 답은 오류를 보여 주고 한 번 더 묻는다. --no-repair로 끈다.
   const repair = !process.argv.includes('--no-repair');
+  // 서버처럼 빠진 이름 열과 기준 열을 채운 SQL로 채점한다. --no-evidence로 끈다.
+  const evidence = !process.argv.includes('--no-evidence');
+  const parse = (text: string): ModelAnswer => {
+    const answer = extractAnswer(text);
+    return evidence && answer.kind === 'sql'
+      ? { kind: 'sql', sql: completeEvidenceColumns(answer.sql) }
+      : answer;
+  };
   const label =
     arg('label') ?? new Date().toISOString().slice(0, 16).replace(/[:T]/g, '');
   const questions = (
@@ -288,7 +297,7 @@ async function main(): Promise<void> {
           costUsd: 0,
         };
       }
-      let answer = extractAnswer(reply.text);
+      let answer = parse(reply.text);
       let repaired = false;
       const error = repair ? await badOutputError(db, answer) : null;
       if (error && reply.latencyMs < REPAIR_DEADLINE_MS) {
@@ -306,7 +315,7 @@ async function main(): Promise<void> {
             text: `ERROR ${(caught as Error).message}`,
           };
         }
-        answer = extractAnswer(reply.text);
+        answer = parse(reply.text);
       }
       const graded = await grade(db, q, answer);
       outcomes.push({
