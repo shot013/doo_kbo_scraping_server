@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# One-off read-only (KAN-165): 맥북 SSH 역방향 터널 준비 확인. 바꾸는 것 없음.
+# One-off read-only (KAN-165): 맥 SSH 역방향 터널로 Ollama가 서버와 app 컨테이너에서 보이는지 확인. 바꾸는 것 없음.
 main() {
   cd ~/doo_kbo_scraping_server
-  echo "--- os / ssh"; lsb_release -ds 2>/dev/null; ssh -V 2>&1
-  echo "--- sshd include"; grep -nE '^\s*(Include|GatewayPorts|AllowTcpForwarding|PasswordAuthentication|PermitRootLogin)' /etc/ssh/sshd_config; ls /etc/ssh/sshd_config.d/ 2>/dev/null
-  echo "--- docker0"; ip -4 addr show docker0 | grep inet
-  echo "--- compose networks"; docker network ls --format '{{.Name}} {{.Driver}}'; docker network inspect doo_kbo_scraping_server_default --format '{{range .IPAM.Config}}{{.Subnet}} gw={{.Gateway}}{{end}}' 2>/dev/null
-  echo "--- firewall"; sudo -n ufw status 2>&1 | head -5; sudo -n iptables -S INPUT 2>&1 | head -5
-  echo "--- listening 11434"; ss -ltn | grep 11434 || echo none
-  echo "--- authorized_keys lines"; wc -l < ~/.ssh/authorized_keys
+  echo "--- listen"; ss -ltn | grep 11434 || echo none
+  echo "--- host"; curl -s -m 5 -w ' HTTP %{http_code} %{time_total}s\n' http://172.17.0.1:11434/api/version
+  echo "--- app container"
+  docker compose -f docker-compose.prod.yml exec -T app node -e "const t=Date.now();fetch('http://host.docker.internal:11434/api/tags').then(r=>r.json()).then(j=>console.log('models',j.models.map(m=>m.name).join(','),(Date.now()-t)+'ms')).catch(e=>console.log('ERR',e.message))"
+  echo "--- tunnel sessions"; ss -tn state established '( sport = :22 )' | wc -l
 }
 main </dev/null
