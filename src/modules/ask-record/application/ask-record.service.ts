@@ -28,6 +28,7 @@ import { completeEvidenceColumns } from '../domain/evidence-columns';
 import { applyQualifiedDefault } from '../domain/qualified-default';
 import { extractModelAnswer } from '../domain/sql-guard';
 import { buildSqlSystemPrompt } from '../domain/sql-prompt';
+import { suggestionSql } from './suggestions';
 
 /**
  * 하루 횟수 한도(.env, 0이면 제한 없음). 2026-12-16 사용자 결정: 로컬 모델로 돌리는 동안은
@@ -46,6 +47,8 @@ export const MAX_BAD_OUTPUTS = 2;
  * 앱의 답 기다림 30초 안에 끝나게 한다.
  */
 export const REPAIR_DEADLINE_MS = 12_000;
+/** 추천 질문을 정해 둔 SQL로 답했을 때 질문 기록의 model 값. */
+export const SUGGESTION_MODEL = 'suggestion';
 
 export type AskOutcome =
   | { kind: 'answer'; body: AskAnswer }
@@ -211,6 +214,17 @@ export class AskRecordService {
     baseSeason: number,
     seasons: number[],
   ): Promise<Resolution> {
+    const preset = suggestionSql(question, baseSeason);
+    if (preset) {
+      return this.answerWith(
+        question,
+        preset,
+        baseSeason,
+        SUGGESTION_MODEL,
+        0,
+        0,
+      );
+    }
     const system = buildSqlSystemPrompt(baseSeason, seasons);
     const started = Date.now();
     const models = this.models.filter((m) => m.isConfigured());

@@ -299,6 +299,19 @@ describe('AskRecordService', () => {
     );
   });
 
+  it('answers a suggested question with its fixed sql without the model', async () => {
+    const local = model('local', 'SELECT 1');
+    const { service, run, completed } = setup({ models: [local] });
+
+    await service.ask(INSTALL, ' 정규시즌  순위 알려줘', NOW);
+
+    expect(run).toHaveBeenCalledWith(
+      'SELECT team_name, win_rate, games_played, wins, losses, draws, games_behind FROM standings WHERE season_year = 2026 ORDER BY win_rate DESC, wins DESC LIMIT 10',
+    );
+    expect(local.complete).not.toHaveBeenCalled();
+    expect(completed[0]).toMatchObject({ model: 'suggestion', attempts: 0 });
+  });
+
   it('gives the next model one more try after a bad output', async () => {
     const haiku = model('haiku', 'SELECT * FROM app_events');
     const sonnet = model('sonnet', HR_SQL);
