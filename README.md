@@ -474,6 +474,7 @@ AskRecordController (IP 1분 한도, 기본 끔)
   → AskRecordService
     → (한도를 켰으면) 질문 기록으로 설치·전체 하루 횟수 확인 → ask_record_questions에 PENDING 행
     → 5분 캐시에 같은 질문이 있으면 그 답
+    → 추천 질문과 글자가 같으면(공백 무시) SQL 모델 없이 정해 둔 SQL로 답함(질문 기록 model = suggestion)
     → SQL 작성 모델을 차례로: 로컬 모델(데스크탑 Ollama, 3초. Claude 키가 없으면 로컬 모델만 15초) → Claude Haiku 5.5(10초) → Claude Sonnet 5.5(15초)
         응답 없음은 다음 모델로, 잘못된 답(검사 탈락·실행 오류)은 두 번째에서 멈춤. 마지막 모델이면 직전 답과 오류를 보여 주고 한 번 고치게 함(질문 받은 지 12초 안일 때만)
       → sql-guard: SELECT 한 문장, 허용 표 5개, 금지어·금지 함수
