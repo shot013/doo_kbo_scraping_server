@@ -216,7 +216,9 @@ async function main(): Promise<void> {
   const label =
     arg('label') ?? new Date().toISOString().slice(0, 16).replace(/[:T]/g, '');
   const questions = (
-    JSON.parse(readFileSync(join(ROOT, 'questions.json'), 'utf8')) as Question[]
+    JSON.parse(
+      readFileSync(join(ROOT, arg('questions') ?? 'questions.json'), 'utf8'),
+    ) as Question[]
   ).filter((q) => !ids || ids.includes(q.id));
 
   const dataSource = new DataSource({
