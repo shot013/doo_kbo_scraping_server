@@ -109,6 +109,10 @@ describe('completeEvidenceColumns', () => {
       'a window function',
       'SELECT rank() OVER (ORDER BY win_rate) FROM standings',
     ],
+    [
+      'a line comment',
+      "SELECT rank -- 순위\nFROM standings WHERE team_code = 'SS'",
+    ],
     ['an unknown table', 'SELECT x FROM other_table'],
     ['a quoted FROM in a literal', 'SELECT \'from games\' AS "x"'],
   ])('leaves %s alone', (_, sql) => {

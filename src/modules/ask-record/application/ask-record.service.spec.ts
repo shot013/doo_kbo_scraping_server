@@ -285,6 +285,20 @@ describe('AskRecordService', () => {
     );
   });
 
+  it('adds the qualified filter to a rate leaderboard before running it', async () => {
+    const haiku = model(
+      'haiku',
+      '```sql\nSELECT player_name, era FROM season_pitching_stats WHERE season_year = 2026 ORDER BY era LIMIT 5\n```',
+    );
+    const { service, run } = setup({ models: [haiku] });
+
+    await service.ask(INSTALL, '평균자책점 낮은 투수 5명', NOW);
+
+    expect(run).toHaveBeenCalledWith(
+      'SELECT player_name, era FROM season_pitching_stats WHERE qualified = true AND (season_year = 2026) ORDER BY era LIMIT 5',
+    );
+  });
+
   it('gives the next model one more try after a bad output', async () => {
     const haiku = model('haiku', 'SELECT * FROM app_events');
     const sonnet = model('sonnet', HR_SQL);
