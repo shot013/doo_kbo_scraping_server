@@ -79,6 +79,26 @@ describe('completeEvidenceColumns', () => {
     );
   });
 
+  it('moves the sort column right after the name columns', () => {
+    expect(
+      completeEvidenceColumns(
+        'SELECT player_name, team_name, batting_average, home_runs, rbi, ops FROM season_batting_stats WHERE qualified = true ORDER BY ops DESC LIMIT 5',
+      ),
+    ).toBe(
+      'SELECT player_name, team_name, ops, batting_average, home_runs, rbi FROM season_batting_stats WHERE qualified = true ORDER BY ops DESC LIMIT 5',
+    );
+  });
+
+  it('puts a newly added sort column right after the name columns too', () => {
+    expect(
+      completeEvidenceColumns(
+        'SELECT player_name, team_name, batting_average, home_runs FROM season_batting_stats ORDER BY ops DESC LIMIT 5',
+      ),
+    ).toBe(
+      'SELECT player_name, team_name, ops, batting_average, home_runs FROM season_batting_stats ORDER BY ops DESC LIMIT 5',
+    );
+  });
+
   it('does not add the row id', () => {
     expect(
       completeEvidenceColumns(
@@ -112,6 +132,10 @@ describe('completeEvidenceColumns', () => {
     [
       'a line comment',
       "SELECT rank -- 순위\nFROM standings WHERE team_code = 'SS'",
+    ],
+    [
+      'a positional ORDER BY',
+      'SELECT rank FROM standings ORDER BY 1 DESC LIMIT 3',
     ],
     ['an unknown table', 'SELECT x FROM other_table'],
     ['a quoted FROM in a literal', 'SELECT \'from games\' AS "x"'],

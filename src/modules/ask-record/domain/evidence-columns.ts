@@ -5,7 +5,8 @@
  *
  * 바깥 SELECT가 표 하나만 읽고 묶음(집계, GROUP BY, DISTINCT, 집합 연산, WITH)이 없을 때만
  * 고친다. 그 밖의 꼴이거나 읽기 애매하면 받은 SQL을 그대로 돌려준다. 넣는 열은 모두 그 표에
- * 있는 열이라 실행 결과의 행은 바뀌지 않고 열만 늘어난다.
+ * 있는 열이라 실행 결과의 행은 바뀌지 않고 열만 늘거나 순서가 바뀐다. 정렬 기준 열은 앱 첫 화면에
+ * 보이도록 이름 열 바로 뒤에 둔다.
  */
 
 /** 표마다 앞에 둘 이름 열. sql-prompt의 출력 규칙과 같다. */
@@ -102,18 +103,62 @@ export function completeEvidenceColumns(sql: string): string {
       evidence.push(name);
     }
   };
-  for (const column of orderByColumns(sql.slice(restAt), rest)) {
-    addEvidence(column);
-  }
+  // ORDER BY 2처럼 위치 번호를 쓰면 열을 더하거나 옮기는 순간 다른 열을 가리키게 되므로 손대지 않는다.
+  if (hasPositionalOrderBy(sql.slice(restAt), rest)) return sql;
+  const ordering = orderByColumns(sql.slice(restAt), rest);
+  for (const column of ordering) addEvidence(column);
   // 바깥 WHERE의 "열 = (SELECT max/min(...))"만 본다. 하위 질의 안의 조건은 다른 표일 수 있다.
   for (const match of sql.slice(restAt).matchAll(EXTREMUM_FILTER)) {
     const at = restAt + match.index;
     if (masked[at] === sql[at]) addEvidence(match[1]);
   }
 
-  if (missingNames.length === 0 && evidence.length === 0) return sql;
-  const listed = [...missingNames, selectList.trim(), ...evidence];
-  return `${sql.slice(0, listStart)}${listed.join(', ')} ${sql.slice(fromAt)}`;
+  const listed = [
+    ...missingNames,
+    ...items.map((item) => item.trim()),
+    ...evidence,
+  ];
+  const moved = moveSortColumnForward(listed, names, ordering[0]);
+  if (missingNames.length === 0 && evidence.length === 0 && !moved) return sql;
+  return `${sql.slice(0, listStart)}${(moved ?? listed).join(', ')} ${sql.slice(fromAt)}`;
+}
+
+/**
+ * 고른 열이 많을 때 줄 세운 기준 열이 맨 끝에 있으면 앱 첫 화면에서 안 보인다.
+ * 기준 열을 앞쪽 이름 열 바로 뒤로 옮긴 목록을 돌려주고, 옮길 것이 없으면 null.
+ */
+function moveSortColumnForward(
+  items: string[],
+  names: readonly string[],
+  sortColumn: string | undefined,
+): string[] | null {
+  if (!sortColumn) return null;
+  const columnOf = (item: string) =>
+    SELECT_ITEM.exec(item.trim())?.[1].toLowerCase();
+  const at = items.findIndex(
+    (item) => columnOf(item) === sortColumn.toLowerCase(),
+  );
+  let leading = 0;
+  while (
+    leading < items.length &&
+    names.includes(columnOf(items[leading]) ?? '')
+  ) {
+    leading += 1;
+  }
+  if (at <= leading) return null;
+  const moved = items.map((item) => item.trim());
+  const [sort] = moved.splice(at, 1);
+  moved.splice(leading, 0, sort);
+  return moved;
+}
+
+function hasPositionalOrderBy(rest: string, maskedRest: string): boolean {
+  const order =
+    /\border\s+by\b([\s\S]*?)(?:\blimit\b|\boffset\b|\bfetch\b|$)/i.exec(
+      maskedRest,
+    );
+  if (!order) return false;
+  return splitTopLevel(order[1]).some((item) => /^\s*\d+\b/.test(item));
 }
 
 /** ORDER BY에 열 이름만 쓴 항목의 열. 식이나 위치 번호는 건너뛴다. 위치는 바깥 단계 글에서 찾는다. */
