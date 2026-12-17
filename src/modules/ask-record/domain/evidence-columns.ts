@@ -46,6 +46,8 @@ export function completeEvidenceColumns(sql: string): string {
     return sql;
   }
   const masked = maskNested(sql);
+  // 주석이 있으면 이어 붙인 열이 주석에 먹히거나 주석 안 낱말을 잘못 읽으므로 손대지 않는다.
+  if (masked.includes('--') || masked.includes('/*')) return sql;
   const listStart = head[0].length;
   const fromMatch = /\bfrom\b/i.exec(masked.slice(listStart));
   if (!fromMatch) return sql;
@@ -135,7 +137,7 @@ function orderByColumns(rest: string, maskedRest: string): string[] {
 }
 
 /** 괄호 안과 따옴표 안의 글자를 공백으로 바꿔 바깥 단계의 글만 남긴다(길이는 그대로). */
-function maskNested(text: string): string {
+export function maskNested(text: string): string {
   let depth = 0;
   let quote: string | null = null;
   let out = '';

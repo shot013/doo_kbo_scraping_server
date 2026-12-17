@@ -25,6 +25,7 @@ import type {
 } from '../domain/repositories/question-log.repository';
 import { isEmptyResult, toResultTable } from '../domain/result-table';
 import { completeEvidenceColumns } from '../domain/evidence-columns';
+import { applyQualifiedDefault } from '../domain/qualified-default';
 import { extractModelAnswer } from '../domain/sql-guard';
 import { buildSqlSystemPrompt } from '../domain/sql-prompt';
 
@@ -244,7 +245,9 @@ export class AskRecordService {
         if (parsed.kind === 'invalid') {
           error = parsed.reason;
         } else {
-          lastSql = completeEvidenceColumns(parsed.sql);
+          lastSql = completeEvidenceColumns(
+            applyQualifiedDefault(parsed.sql, question),
+          );
           try {
             return await this.answerWith(
               question,
