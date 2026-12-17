@@ -132,7 +132,7 @@ cp .env.example .env
 | `ANTHROPIC_API_KEY` | 기록 질문의 Claude 호출 키. 운영은 Admin Setup이 GitHub 시크릿에서 넣는다 | 없음 (없으면 Claude 모델을 건너뜀) |
 | `ASK_RECORD_DB_PASSWORD` | 기록 질문 읽기 전용 계정 `ask_record_reader`의 비밀번호. 운영은 Admin Setup이 만든다 | 없음 (없으면 `POST /ask-record`가 503) |
 | `ASK_RECORD_IP_LIMIT_PER_MINUTE`, `ASK_RECORD_INSTALL_DAILY_LIMIT`, `ASK_RECORD_GLOBAL_DAILY_LIMIT` | 기록 질문 횟수 한도(IP 1분, 설치 하루, 전체 하루). 0이나 빈 값은 제한 없음 | 없음 (제한 없음) |
-| `LOCAL_SQL_MODEL_URL`, `LOCAL_SQL_MODEL_NAME`, `LOCAL_SQL_MODEL_AUTH` | 기록 질문의 로컬 SQL 모델(Ollama) 주소, 모델 이름, 터널 인증 헤더 값 | 없음 (없으면 Claude부터) |
+| `LOCAL_SQL_MODEL_URL`, `LOCAL_SQL_MODEL_NAME`, `LOCAL_SQL_MODEL_AUTH` | 기록 질문의 로컬 SQL 모델(Ollama) 주소(운영은 맥 SSH 역방향 터널 `http://host.docker.internal:11434`), 모델 이름, 인증 헤더 값(SSH 터널은 비움) | 없음 (없으면 Claude부터) |
 | `CHROMIUM_PATH` | Chromium/Chrome 실행 파일 경로. 로컬에서 네이버 스포츠 수집(`/scrape/games`의 보정, `/scrape/game-stats`, `/scrape/play-by-play`)을 돌릴 때만 필요 | 없음 (Docker 이미지는 `/usr/bin/chromium`) |
 
 ### 3. 로컬 Postgres 실행 (Docker)

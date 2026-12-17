@@ -36,6 +36,10 @@ services:
       - .env
     environment:
       DB_HOST: postgres
+    # 기록 질문의 로컬 SQL 모델(KAN-165): 맥이 SSH 역방향 터널로 docker0 주소에 Ollama 포트를 연다.
+    # LOCAL_SQL_MODEL_URL=http://host.docker.internal:11434 (docs/DEPLOY_RUNBOOK.md 9.7)
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     ports:
       - '3651:3651'
     depends_on:
