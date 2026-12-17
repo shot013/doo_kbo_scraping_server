@@ -117,3 +117,19 @@ players — 현재 소속 선수 명단(시즌 구분 없음, 지금 팀 기준)
   id, team_code, team_name, name, position ('PITCHER','CATCHER','INFIELDER','OUTFIELDER'),
   back_number 등번호, birth_date 생일, height_cm 키, weight_kg 몸무게, school 출신 학교`;
 }
+
+/** 오류 문장이 너무 길면 모델 입력이 불어나므로 자른다. */
+export const REPAIR_ERROR_MAX_CHARS = 300;
+
+/**
+ * 직전 답이 형식 검사나 DB 실행에서 막혔을 때 같은 모델에 보내는 다음 사용자 메시지.
+ * 모델 비교 시험(eval/ask-record)도 같은 문장을 쓴다.
+ */
+export function buildRepairRequest(error: string): string {
+  const reason = error
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, REPAIR_ERROR_MAX_CHARS);
+  return `방금 답을 실행하니 오류가 났다: ${reason}
+표 설명에 적힌 표와 열만 써서 같은 질문에 출력 규칙대로 다시 답하라. 설명은 쓰지 않는다.`;
+}

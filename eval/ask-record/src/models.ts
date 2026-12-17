@@ -1,3 +1,6 @@
+import type { SqlRepair } from '../../../src/modules/ask-record/domain/ports/sql-model.port';
+import { buildRepairRequest } from '../../../src/modules/ask-record/domain/sql-prompt';
+
 export interface ModelReply {
   text: string;
   latencyMs: number;
@@ -11,7 +14,12 @@ export interface ModelReply {
 export interface ModelAdapter {
   /** 결과표에 보이는 이름. 예: claude-haiku-5-5@low, ollama:qwen2.5-coder:7b */
   label: string;
-  ask(system: string, question: string): Promise<ModelReply>;
+  /** repair가 있으면 서버와 같은 방식으로 직전 답과 오류를 보여 주고 고친 답을 받는다. */
+  ask(
+    system: string,
+    question: string,
+    repair?: SqlRepair,
+  ): Promise<ModelReply>;
 }
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
@@ -42,8 +50,11 @@ export function anthropicAdapter(spec: string, apiKey: string): ModelAdapter {
   if (!price) throw new Error(`unknown price for ${model}`);
   return {
     label: `${model}@${effort}`,
-    async ask(system, question) {
+    async ask(system, question, repair) {
       const started = Date.now();
+      const user = repair
+        ? `${question}\n\n직전 답:\n${repair.previous}\n\n${buildRepairRequest(repair.error)}`
+        : question;
       const response = await fetch(ANTHROPIC_URL, {
         method: 'POST',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -63,7 +74,7 @@ export function anthropicAdapter(spec: string, apiKey: string): ModelAdapter {
               cache_control: { type: 'ephemeral' },
             },
           ],
-          messages: [{ role: 'user', content: question }],
+          messages: [{ role: 'user', content: user }],
         }),
       });
       const latencyMs = Date.now() - started;
@@ -120,7 +131,7 @@ export function ollamaAdapter(
   const model = spec.replace(/^ollama:/, '');
   return {
     label: spec,
-    async ask(system, question) {
+    async ask(system, question, repair) {
       const started = Date.now();
       const response = await fetch(`${baseUrl.replace(/\/$/, '')}/api/chat`, {
         method: 'POST',
@@ -137,6 +148,12 @@ export function ollamaAdapter(
           messages: [
             { role: 'system', content: system },
             { role: 'user', content: question },
+            ...(repair
+              ? [
+                  { role: 'assistant', content: repair.previous },
+                  { role: 'user', content: buildRepairRequest(repair.error) },
+                ]
+              : []),
           ],
         }),
       });
