@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import {
   LOCAL_KEEP_ALIVE,
+  LOCAL_OPTIONS,
   LOCAL_SQL_SOLO_TIMEOUT_MS,
   LOCAL_SQL_TIMEOUT_MS,
   LocalSqlModel,
@@ -47,6 +48,10 @@ describe('LocalSqlModel.complete', () => {
     const fetchMock = mockFetch();
     await new LocalSqlModel(config).complete('system', '질문');
 
+    const calls = fetchMock.mock.calls as [string, { body: string }][];
+    expect(
+      (JSON.parse(calls[0][1].body) as { options: unknown }).options,
+    ).toEqual(LOCAL_OPTIONS);
     expect(sentMessages(fetchMock)).toEqual([
       { role: 'system', content: 'system' },
       { role: 'user', content: '질문' },
@@ -72,7 +77,7 @@ describe('LocalSqlModel.complete', () => {
 describe('LocalSqlModel.warmUp', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it('모델 이름만 보내 내리지 않고 올려 두게 한다', async () => {
+  it('질문 때와 같은 설정·지시문으로 한 토큰만 만들게 한다', async () => {
     const fetchMock = jest
       .spyOn(global, 'fetch')
       .mockResolvedValue(new Response('{}'));
@@ -81,13 +86,19 @@ describe('LocalSqlModel.warmUp', () => {
         LOCAL_SQL_MODEL_URL: 'http://host.docker.internal:11434/',
         LOCAL_SQL_MODEL_NAME: 'qwen2.5-coder:7b',
       }),
-    ).warmUp();
+    ).warmUp('system');
 
     const [url, init] = fetchMock.mock.calls[0] as [string, { body: string }];
-    expect(url).toBe('http://host.docker.internal:11434/api/generate');
+    expect(url).toBe('http://host.docker.internal:11434/api/chat');
     expect(JSON.parse(init.body)).toEqual({
       model: 'qwen2.5-coder:7b',
+      stream: false,
       keep_alive: LOCAL_KEEP_ALIVE,
+      options: { ...LOCAL_OPTIONS, num_predict: 1 },
+      messages: [
+        { role: 'system', content: 'system' },
+        { role: 'user', content: '.' },
+      ],
     });
   });
 
@@ -101,7 +112,7 @@ describe('LocalSqlModel.warmUp', () => {
           LOCAL_SQL_MODEL_URL: 'http://x',
           LOCAL_SQL_MODEL_NAME: 'm',
         }),
-      ).warmUp(),
+      ).warmUp('system'),
     ).rejects.toThrow('local model 500');
   });
 });

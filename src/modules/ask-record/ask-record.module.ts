@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AskRecordController } from './application/ask-record.controller';
 import { AskRecordRetention } from './application/ask-record.retention';
 import { AskRecordService } from './application/ask-record.service';
+import { LocalModelWarmer } from './application/local-model-warmer';
 import { ANSWER_CACHE } from './domain/ports/answer-cache.port';
 import { ANSWER_WRITER } from './domain/ports/answer-writer.port';
 import { RECORD_QUERY } from './domain/ports/record-query.port';
@@ -10,7 +11,6 @@ import { SQL_MODEL_CHAIN } from './domain/ports/sql-model.port';
 import { QUESTION_LOG_REPOSITORY } from './domain/repositories/question-log.repository';
 import { MemoryAnswerCache } from './infrastructure/cache/answer-cache';
 import { ClaudeAnswerWriter } from './infrastructure/llm/claude-answer-writer';
-import { LocalModelWarmer } from './infrastructure/llm/local-model-warmer';
 import {
   HaikuSqlModel,
   LocalSqlModel,

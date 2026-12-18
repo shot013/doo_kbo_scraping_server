@@ -12,6 +12,7 @@ import type {
 import type { ResultTable } from '../domain/ask-record';
 import type { RawResult } from '../domain/result-table';
 import { ConfigService } from '@nestjs/config';
+import { buildSqlSystemPrompt } from '../domain/sql-prompt';
 import {
   AskRecordService,
   GLOBAL_DAILY_LIMIT_KEY,
@@ -451,6 +452,58 @@ describe('AskRecordService', () => {
       body: {
         answer: '2026 정규시즌 기준으로 찾은 기록이에요. 표를 확인해 주세요.',
       },
+    });
+  });
+
+  describe('AskRecordService.warmUpModels', () => {
+    function warmable(name: string, configured = true) {
+      const warmUp = jest.fn<Promise<void>, [string]>(() => Promise.resolve());
+      return { ...model(name, 'x', configured), warmUp };
+    }
+
+    it('질문 때와 같은 지시문을 미리 읽힐 수 있는 모델에만 보낸다', async () => {
+      const local = warmable('local');
+      const haiku = model('haiku', 'x');
+      const { service } = setup({
+        models: [local, haiku],
+        seasons: [2025, 2026],
+      });
+
+      await expect(service.warmUpModels(NOW)).resolves.toBe(1);
+      expect(local.warmUp).toHaveBeenCalledWith(
+        buildSqlSystemPrompt(2026, [2025, 2026]),
+      );
+      expect(local.complete).not.toHaveBeenCalled();
+    });
+
+    it('질문에 실제로 보내는 지시문과 같다', async () => {
+      const local = warmable('local');
+      const { service } = setup({ models: [local], seasons: [2025, 2026] });
+
+      await service.warmUpModels(NOW);
+      await service.ask(INSTALL, '홈런 1위 누구야?', NOW);
+
+      const calls = local.complete.mock.calls as [string, string][];
+      expect(calls[0][0]).toBe(local.warmUp.mock.calls[0][0]);
+    });
+
+    it('설정된 로컬 모델이나 읽기 전용 계정이 없으면 아무것도 보내지 않는다', async () => {
+      const off = warmable('local', false);
+      const unused = setup({ models: [off] });
+      await expect(unused.service.warmUpModels(NOW)).resolves.toBe(0);
+      expect(off.warmUp).not.toHaveBeenCalled();
+
+      const on = warmable('local');
+      const noQuery = setup({ models: [on], queryConfigured: false });
+      await expect(noQuery.service.warmUpModels(NOW)).resolves.toBe(0);
+      expect(on.warmUp).not.toHaveBeenCalled();
+    });
+
+    it('미리 읽히기가 실패하면 던진다', async () => {
+      const local = warmable('local');
+      local.warmUp.mockRejectedValueOnce(new Error('fetch failed'));
+      const { service } = setup({ models: [local] });
+      await expect(service.warmUpModels(NOW)).rejects.toThrow('fetch failed');
     });
   });
 });
