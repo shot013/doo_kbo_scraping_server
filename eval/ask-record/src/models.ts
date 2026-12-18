@@ -53,7 +53,7 @@ export function anthropicAdapter(spec: string, apiKey: string): ModelAdapter {
     async ask(system, question, repair) {
       const started = Date.now();
       const user = repair
-        ? `${question}\n\n직전 답:\n${repair.previous}\n\n${buildRepairRequest(repair.error)}`
+        ? `${question}\n\n직전 답:\n${repair.previous}\n\n${buildRepairRequest(repair.error, repair.previous)}`
         : question;
       const response = await fetch(ANTHROPIC_URL, {
         method: 'POST',
@@ -151,7 +151,10 @@ export function ollamaAdapter(
             ...(repair
               ? [
                   { role: 'assistant', content: repair.previous },
-                  { role: 'user', content: buildRepairRequest(repair.error) },
+                  {
+                    role: 'user',
+                    content: buildRepairRequest(repair.error, repair.previous),
+                  },
                 ]
               : []),
           ],
