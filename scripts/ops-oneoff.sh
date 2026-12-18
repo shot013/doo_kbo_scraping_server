@@ -1,21 +1,13 @@
 #!/usr/bin/env bash
-# One-off read-only (KAN-165): PR 180 배포 뒤 확인 2(웜업 다음 첫 질문). warmer 로그, 운영 시즌 목록으로 만든 지시문 질문 속도(웜업 뒤 첫 질문). DB·파일 쓰기 없음.
+# One-off read-only (KAN-165): 배포 뒤 느린 답 확인. 최근 질문 응답 시간(질문 글 없음), warmer·실패 로그, Ollama 상태. 쓰기 없음.
 main() {
   cd ~/doo_kbo_scraping_server
   date -u
-  docker compose -f docker-compose.prod.yml logs --no-color --since 20m app 2>&1 | grep -E "LocalModelWarmer|ask-record .* failed" | tail -10
-  seasons=$(docker compose -f docker-compose.prod.yml exec -T -e PGOPTIONS='-c pg_stat_statements.track=none -c default_transaction_read_only=on' postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "SELECT DISTINCT season_year FROM standings ORDER BY 1"' | paste -sd, -)
-  echo "seasons $seasons"
-  docker compose -f docker-compose.prod.yml exec -T -e SEASONS="$seasons" app sh -c 'cd /app && node -e "
-    const f=require(\"child_process\").execSync(\"find /app/dist -name sql-prompt.js -path *ask-record*\").toString().trim().split(\"\n\")[0];
-    const seasons=process.env.SEASONS.split(\",\").map(Number);
-    const system=require(f).buildSqlSystemPrompt(seasons[seasons.length-1],seasons);
-    const s=n=>((n||0)/1e9).toFixed(2)+\"s\";
-    (async()=>{for(const q of [\"2026 시즌 타점 1위는?\",\"한화 이글스 2026 시즌 승률은?\"]){const t=Date.now();
-      try{const r=await fetch(\"http://host.docker.internal:11434/api/chat\",{method:\"POST\",signal:AbortSignal.timeout(60000),headers:{\"content-type\":\"application/json\"},
-        body:JSON.stringify({model:process.env.LOCAL_SQL_MODEL_NAME,stream:false,keep_alive:-1,options:{temperature:0,num_ctx:8192},messages:[{role:\"system\",content:system},{role:\"user\",content:q}]})});
-        const j=await r.json();console.log(\"chat\",r.status,\"wall\",Date.now()-t+\"ms\",\"load\",s(j.load_duration),\"prompt\",j.prompt_eval_count,s(j.prompt_eval_duration),\"gen\",j.eval_count,s(j.eval_duration));
-      }catch(e){console.log(\"chat fail\",Date.now()-t+\"ms\",String(e.cause||e))}}})();
-  "'
+  q() { docker compose -f docker-compose.prod.yml exec -T -e PGOPTIONS='-c pg_stat_statements.track=none -c default_transaction_read_only=on' postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -F " | " -c "$1"' _ "$1"; }
+  q "SELECT to_char(created_at AT TIME ZONE 'Asia/Seoul','MM-DD HH24:MI:SS'), status, model, attempts, latency_ms, cached, row_count, left(error, 100) FROM ask_record_questions WHERE created_at > now() - interval '3 hours' ORDER BY created_at"
+  docker compose -f docker-compose.prod.yml logs --no-color --since 3h app 2>&1 | grep -E "LocalModelWarmer|ask-record .* failed|answer writer" | sed 's/\x1b\[[0-9;]*m//g' | tail -20
+  docker compose -f docker-compose.prod.yml exec -T app node -e '
+    fetch("http://host.docker.internal:11434/api/ps",{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).then(j=>console.log("ps",JSON.stringify((j.models||[]).map(m=>({n:m.name,ctx:m.context_length,vram:m.size_vram,size:m.size,exp:m.expires_at})))))
+      .catch(e=>console.log("ps fail",String(e.cause||e)));'
 }
 main </dev/null
