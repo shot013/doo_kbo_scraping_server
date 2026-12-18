@@ -81,7 +81,10 @@ export class LocalSqlModel implements SqlModelClient {
           ...(repair
             ? [
                 { role: 'assistant', content: repair.previous },
-                { role: 'user', content: buildRepairRequest(repair.error) },
+                {
+                  role: 'user',
+                  content: buildRepairRequest(repair.error, repair.previous),
+                },
               ]
             : []),
         ],
@@ -139,7 +142,7 @@ abstract class ClaudeSqlModel implements SqlModelClient {
       effort: 'low',
       system,
       user: repair
-        ? `${question}\n\n직전 답:\n${repair.previous}\n\n${buildRepairRequest(repair.error)}`
+        ? `${question}\n\n직전 답:\n${repair.previous}\n\n${buildRepairRequest(repair.error, repair.previous)}`
         : question,
       maxTokens: SQL_MAX_TOKENS,
       timeoutMs: this.timeoutMs,

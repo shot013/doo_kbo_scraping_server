@@ -64,7 +64,7 @@ describe('LocalSqlModel.complete', () => {
       { role: 'system', content: 'system' },
       { role: 'user', content: '질문' },
       { role: 'assistant', content: 'SELECT 1' },
-      { role: 'user', content: buildRepairRequest('sql boom') },
+      { role: 'user', content: buildRepairRequest('sql boom', 'SELECT 1') },
     ]);
   });
 });
