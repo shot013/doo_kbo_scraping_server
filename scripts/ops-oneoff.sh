@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# One-off read-only (KAN-165): PR 180 배포 뒤 확인. warmer 로그, 운영 시즌 목록으로 만든 지시문 질문 속도(웜업 뒤 첫 질문). DB·파일 쓰기 없음.
+# One-off read-only (KAN-165): PR 180 배포 뒤 확인 2(웜업 다음 첫 질문). warmer 로그, 운영 시즌 목록으로 만든 지시문 질문 속도(웜업 뒤 첫 질문). DB·파일 쓰기 없음.
 main() {
   cd ~/doo_kbo_scraping_server
   date -u
   docker compose -f docker-compose.prod.yml logs --no-color --since 20m app 2>&1 | grep -E "LocalModelWarmer|ask-record .* failed" | tail -10
-  seasons=$(docker compose -f docker-compose.prod.yml exec -T -e PGOPTIONS='-c pg_stat_statements.track=none -c default_transaction_read_only=on' postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "SELECT string_agg(season_year::text, \",\" ORDER BY season_year) FROM (SELECT DISTINCT season_year FROM standings) s"')
+  seasons=$(docker compose -f docker-compose.prod.yml exec -T -e PGOPTIONS='-c pg_stat_statements.track=none -c default_transaction_read_only=on' postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "SELECT DISTINCT season_year FROM standings ORDER BY 1"' | paste -sd, -)
   echo "seasons $seasons"
   docker compose -f docker-compose.prod.yml exec -T -e SEASONS="$seasons" app sh -c 'cd /app && node -e "
     const f=require(\"child_process\").execSync(\"find /app/dist -name sql-prompt.js -path *ask-record*\").toString().trim().split(\"\n\")[0];
