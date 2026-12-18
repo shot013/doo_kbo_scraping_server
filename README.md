@@ -486,7 +486,7 @@ AskRecordController (IP 1분 한도, 기본 끔)
     → ask_record_questions 행을 결과로 갱신
 ```
 
-- 로컬 모델은 서버 시작 때와 5분마다 깨워 두고(`LocalModelWarmer`, Ollama `/api/generate`에 모델 이름만), 요청마다 `keep_alive: -1`로 메모리에서 내리지 않는다. 내려간 상태에서 첫 질문이 오면 모델을 올리느라 15초를 넘겨 503이 난다
+- 로컬 모델은 서버 시작 때와 5분마다 질문 때와 같은 지시문·설정(`num_ctx` 8192)으로 미리 읽혀 두고(`LocalModelWarmer` → `AskRecordService.warmUpModels`, Ollama `/api/chat`에 한 토큰만), 요청마다 `keep_alive: -1`로 메모리에서 내리지 않는다. 설정이 다르면 Ollama가 모델을 다시 올리고 지시문(약 3,100토큰, 맥북 에어 M1에서 약 28초)을 처음부터 읽어 첫 질문이 15초를 넘겨 503이 난다
 - 지시문은 `src/modules/ask-record/domain/sql-prompt.ts`. 모델 비교 시험(`eval/ask-record`)이 같은 지시문과 검사를 쓴다
 - 모델이 쓴 SQL을 실제로 막는 것은 DB 권한이다. `ask_record_reader`는 `season_batting_stats`, `season_pitching_stats`, `standings`, `games`, `players`의 SELECT만 있고(마이그레이션 1789600000000), 로그인 비밀번호는 Admin Setup이 서버에서 만든다
 - Claude는 Messages API를 `fetch`로 부른다(`anthropic-version: 2026-10-21`, effort `low`, 지시문 캐시). 키는 서버 `.env`의 `ANTHROPIC_API_KEY`에만 있다

@@ -19,8 +19,16 @@ const SQL_MAX_TOKENS = 2048;
  * 503이 된다(2026-12-17 앱 QA 첫 질문). 맥북은 이 모델 전용이라 늘 올려 둔다.
  */
 export const LOCAL_KEEP_ALIVE = -1;
-/** 모델을 메모리에 올리는 데 걸리는 시간까지 기다린다. */
-export const LOCAL_WARM_UP_TIMEOUT_MS = 60_000;
+/**
+ * 모델을 메모리에 올리고 지시문(약 3,100토큰)을 처음부터 읽는 시간까지 기다린다.
+ * 맥북 에어 M1에서 지시문 읽기만 약 28초(2026-12-18 운영에서 잼).
+ */
+export const LOCAL_WARM_UP_TIMEOUT_MS = 90_000;
+/**
+ * 질문과 깨우기 요청이 같이 쓰는 설정. num_ctx가 요청마다 다르면 Ollama가 모델을 다시 올리고
+ * 읽어 둔 지시문도 버려서, 다음 질문이 지시문을 처음부터 읽느라 15초를 넘겨 503이 났다(2026-12-18).
+ */
+export const LOCAL_OPTIONS = { temperature: 0, num_ctx: 8192 } as const;
 
 /**
  * 사용자 데스크탑의 Ollama(터널 주소). 설정이 없거나 3초 안에 답이 없으면 다음 모델로 넘어간다.
@@ -47,15 +55,24 @@ export class LocalSqlModel implements SqlModelClient {
     );
   }
 
-  /** 프롬프트 없이 모델 이름만 보내 Ollama가 모델을 메모리에 올려 두게 한다. */
-  async warmUp(): Promise<void> {
-    const response = await fetch(`${this.baseUrl()}/api/generate`, {
+  /**
+   * 질문 때와 같은 지시문·설정으로 한 토큰만 만들게 해 모델과 읽은 지시문을 메모리에 남겨 둔다.
+   * 다음 질문은 지시문 뒤의 질문만 읽으면 된다.
+   */
+  async warmUp(system: string): Promise<void> {
+    const response = await fetch(`${this.baseUrl()}/api/chat`, {
       method: 'POST',
       signal: AbortSignal.timeout(LOCAL_WARM_UP_TIMEOUT_MS),
       headers: this.headers(),
       body: JSON.stringify({
         model: this.config.get<string>('LOCAL_SQL_MODEL_NAME'),
+        stream: false,
         keep_alive: LOCAL_KEEP_ALIVE,
+        options: { ...LOCAL_OPTIONS, num_predict: 1 },
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: '.' },
+        ],
       }),
     });
     if (!response.ok) throw new Error(`local model ${response.status}`);
@@ -74,7 +91,7 @@ export class LocalSqlModel implements SqlModelClient {
         model: this.config.get<string>('LOCAL_SQL_MODEL_NAME'),
         stream: false,
         keep_alive: LOCAL_KEEP_ALIVE,
-        options: { temperature: 0, num_ctx: 8192 },
+        options: LOCAL_OPTIONS,
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: question },

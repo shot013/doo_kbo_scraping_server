@@ -16,6 +16,11 @@ export interface SqlModelClient {
     question: string,
     repair?: SqlRepair,
   ): Promise<LlmCompletion>;
+  /**
+   * 질문이 오기 전에 같은 지시문을 미리 읽혀 둔다(로컬 모델만). 실패하면 던진다.
+   * 질문 때와 설정·지시문이 같아야 모델을 다시 올리지 않고 읽은 지시문을 이어 쓴다.
+   */
+  warmUp?(system: string): Promise<void>;
 }
 
 /** 직전 답이 실행되지 않았을 때 같은 모델에 고쳐 달라고 다시 물을 내용. */

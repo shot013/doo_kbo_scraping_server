@@ -112,6 +112,21 @@ export class AskRecordService {
     }
   }
 
+  /**
+   * 질문 때와 같은 지시문을 미리 읽혀 둘 수 있는 모델(로컬)에 보낸다. 미리 읽힌 모델 수를 돌려주고,
+   * 실패는 그대로 던진다(LocalModelWarmer가 로그를 남긴다).
+   */
+  async warmUpModels(now: Date = new Date()): Promise<number> {
+    const targets = this.models.filter(
+      (model) => model.isConfigured() && 'warmUp' in model,
+    );
+    if (targets.length === 0 || !this.recordQuery.isConfigured()) return 0;
+    const { seasons, baseSeason } = await this.promptSeasons(now);
+    const system = buildSqlSystemPrompt(baseSeason, seasons);
+    for (const model of targets) await model.warmUp?.(system);
+    return targets.length;
+  }
+
   async ask(
     installId: string,
     question: string,
@@ -124,8 +139,7 @@ export class AskRecordService {
     const started = Date.now();
     const id = await this.log.create({ installId, question });
     try {
-      const seasons = await this.recordQuery.listSeasons();
-      const baseSeason = seasons[seasons.length - 1] ?? now.getFullYear();
+      const { seasons, baseSeason } = await this.promptSeasons(now);
       const cacheKey = `ask-record:${baseSeason}:${question}`;
       const cached = await this.cache.get<CachedAnswer>(cacheKey);
       const resolution: Resolution = cached
@@ -203,6 +217,17 @@ export class AskRecordService {
       return { kind: 'limited', limit: 'GLOBAL_DAILY', retryAfterSeconds };
     }
     return null;
+  }
+
+  /** 지시문에 들어갈 시즌 목록과 기준 시즌. 미리 읽히기와 질문이 같은 지시문을 쓰도록 한곳에서 정한다. */
+  private async promptSeasons(
+    now: Date,
+  ): Promise<{ seasons: number[]; baseSeason: number }> {
+    const seasons = await this.recordQuery.listSeasons();
+    return {
+      seasons,
+      baseSeason: seasons[seasons.length - 1] ?? now.getFullYear(),
+    };
   }
 
   /**
