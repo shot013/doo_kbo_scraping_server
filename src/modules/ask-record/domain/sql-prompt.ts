@@ -122,14 +122,160 @@ players — 현재 소속 선수 명단(시즌 구분 없음, 지금 팀 기준)
 export const REPAIR_ERROR_MAX_CHARS = 300;
 
 /**
- * 직전 답이 형식 검사나 DB 실행에서 막혔을 때 같은 모델에 보내는 다음 사용자 메시지.
- * 모델 비교 시험(eval/ask-record)도 같은 문장을 쓴다.
+ * 지시문의 "표" 절에 적은 표별 열. 없는 열 오류가 나면 그 열이 실제로 있는 표를 알려 주는 데 쓴다.
+ * 지시문을 고치면 함께 고친다(sql-prompt.spec이 지시문에 모두 적혀 있는지 본다).
  */
-export function buildRepairRequest(error: string): string {
+export const PROMPT_TABLE_COLUMNS: Readonly<Record<string, readonly string[]>> =
+  {
+    season_batting_stats: [
+      'season_year',
+      'team_code',
+      'team_name',
+      'player_name',
+      'qualified',
+      'batting_average',
+      'games',
+      'plate_appearances',
+      'at_bats',
+      'runs',
+      'hits',
+      'doubles',
+      'triples',
+      'home_runs',
+      'total_bases',
+      'rbi',
+      'sacrifice_hits',
+      'sacrifice_flies',
+      'walks',
+      'intentional_walks',
+      'hit_by_pitch',
+      'strikeouts',
+      'grounded_into_double_plays',
+      'slugging_pct',
+      'on_base_pct',
+      'ops',
+      'scoring_position_avg',
+      'stolen_bases',
+      'caught_stealing',
+    ],
+    season_pitching_stats: [
+      'season_year',
+      'team_code',
+      'team_name',
+      'player_name',
+      'qualified',
+      'era',
+      'games',
+      'wins',
+      'losses',
+      'saves',
+      'holds',
+      'win_pct',
+      'innings_pitched',
+      'hits_allowed',
+      'home_runs_allowed',
+      'walks_allowed',
+      'hit_by_pitch',
+      'strikeouts_pitched',
+      'runs_allowed',
+      'earned_runs',
+      'whip',
+    ],
+    standings: [
+      'season_year',
+      'team_code',
+      'team_name',
+      'rank',
+      'games_played',
+      'wins',
+      'losses',
+      'draws',
+      'win_rate',
+      'games_behind',
+      'streak',
+      'last_10',
+      'home_record',
+      'away_record',
+      'batting_average',
+      'era',
+      'runs_scored',
+      'runs_allowed',
+    ],
+    games: [
+      'id',
+      'season_year',
+      'game_date',
+      'scheduled_at',
+      'stadium',
+      'home_team_code',
+      'home_team_name',
+      'away_team_code',
+      'away_team_name',
+      'home_score',
+      'away_score',
+      'status',
+      'series',
+      'series_game_number',
+      'home_starter_pitcher',
+      'away_starter_pitcher',
+    ],
+    players: [
+      'id',
+      'team_code',
+      'team_name',
+      'name',
+      'position',
+      'back_number',
+      'birth_date',
+      'height_cm',
+      'weight_kg',
+      'school',
+    ],
+  };
+
+const PLAYER_STAT_TABLES = ['season_batting_stats', 'season_pitching_stats'];
+
+/**
+ * PostgreSQL의 없는 열 오류(`column "x" does not exist`, `column t.x does not exist`)면 그 열이 있는
+ * 표와 직전 답이 쓴 표 중 그 열이 없는 표를 알려 준다. 7B 모델은 오류 문장만 받으면 같은 SQL을
+ * 다시 내거나 OUT_OF_SCOPE로 답했다(2026-12-18 운영, players에서 batting_average를 찾음).
+ */
+export function missingColumnHint(error: string, previous = ''): string | null {
+  const match =
+    /column "?(?:[a-z_][a-z0-9_]*\.)?([a-z_][a-z0-9_]*)"? does not exist/i.exec(
+      error,
+    );
+  if (!match) return null;
+  const column = match[1].toLowerCase();
+  const tables = Object.keys(PROMPT_TABLE_COLUMNS);
+  const owners = tables.filter((t) => PROMPT_TABLE_COLUMNS[t].includes(column));
+  if (owners.length === 0) {
+    return `${column} 열은 어느 표에도 없다. 표 설명에 적힌 열 이름을 쓴다.`;
+  }
+  const used = new Set(
+    [...previous.matchAll(/\b(?:from|join)\s+([a-z_][a-z0-9_]*)/gi)].map((m) =>
+      m[1].toLowerCase(),
+    ),
+  );
+  const lacking = tables.filter((t) => used.has(t) && !owners.includes(t));
+  const lines = [`${column} 열은 ${owners.join(', ')} 표에 있다.`];
+  if (lacking.length > 0) lines[0] += ` ${lacking.join(', ')} 표에는 없다.`;
+  if (owners.some((t) => PLAYER_STAT_TABLES.includes(t))) {
+    lines.push('선수 기록 표의 선수 이름 열은 player_name이다.');
+  }
+  return lines.join('\n');
+}
+
+/**
+ * 직전 답이 형식 검사나 DB 실행에서 막혔을 때 같은 모델에 보내는 다음 사용자 메시지.
+ * 없는 열 오류면 그 열이 있는 표를 덧붙인다. 모델 비교 시험(eval/ask-record)도 같은 문장을 쓴다.
+ */
+export function buildRepairRequest(error: string, previous = ''): string {
   const reason = error
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, REPAIR_ERROR_MAX_CHARS);
+  const hint = missingColumnHint(error, previous);
   return `방금 답을 실행하니 오류가 났다: ${reason}
-표 설명에 적힌 표와 열만 써서 같은 질문에 출력 규칙대로 다시 답하라. 설명은 쓰지 않는다.`;
+표 설명에 적힌 표와 열만 써서 같은 질문에 출력 규칙대로 다시 답하라. 설명은 쓰지 않는다.${hint ? `\n${hint}` : ''}`;
 }
