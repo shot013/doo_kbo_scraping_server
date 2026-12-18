@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# One-off read-only (KAN-165): 기록 질문 503 원인 확인 2. 컨테이너에서 맥 Ollama 생성 속도(짧은 고정 프롬프트 3번). DB·파일 쓰기 없음.
+# One-off read-only (KAN-165): 기록 질문 503 원인 확인 3. 터널 포트와 맥 Ollama 생성 속도(짧은 고정 프롬프트 3번). DB·파일 쓰기 없음.
 main() {
   cd ~/doo_kbo_scraping_server
+  date -u; ss -ltn | grep 11434 || echo "listener 없음"
   docker compose -f docker-compose.prod.yml exec -T app node -e '
     (async()=>{for(let i=0;i<3;i++){const t=Date.now();
       try{const r=await fetch("http://host.docker.internal:11434/api/generate",{method:"POST",signal:AbortSignal.timeout(60000),
