@@ -1,23 +1,35 @@
 #!/usr/bin/env bash
-# One-off read-only (KAN-176): 배포 뒤 운영 GET /players/:id 의 seasonYear·월별 배열 확인(타자 레이예스, 투수 네일·조동욱, 기록 없는 선수 확인). 쓰기 없음.
+# One-off read-only (앱 Material 3 재디자인 근거): 화면 진입·누름 이벤트를 화면·이름별로 센다. 쓰기 없음, 외부 요청 없음.
 main() {
   cd ~/doo_kbo_scraping_server
   date -u
-  git log --oneline -1
-  docker compose -f docker-compose.prod.yml exec -T app node -e '
-    const ids = [54529, 54640, 54768];
-    (async () => {
-      for (const id of ids) {
-        const res = await fetch(`http://localhost:3651/players/${id}`);
-        const body = await res.json();
-        console.log(`## ${id} ${res.status} ${body.name} ${body.position} seasonYear=${body.seasonYear} statLines=${JSON.stringify(body.statLines.slice(0, 2))}`);
-        console.log(" monthlyBattingStats=" + JSON.stringify(body.monthlyBattingStats));
-        console.log(" monthlyPitchingStats=" + JSON.stringify(body.monthlyPitchingStats));
-      }
-      const res = await fetch("http://localhost:3651/players/54529?seasonYear=2027");
-      const body = await res.json();
-      console.log(`## 54529 seasonYear=2027 ${res.status} seasonYear=${body.seasonYear} batting=${JSON.stringify(body.monthlyBattingStats)} pitching=${JSON.stringify(body.monthlyPitchingStats)}`);
-    })().catch((e) => { console.error(e.message); process.exit(1); });
-  '
+  cat > /tmp/m3usage.sql <<'SQL'
+\pset pager off
+SELECT MIN(occurred_at) AS first_event, MAX(occurred_at) AS last_event, COUNT(*) AS events, COUNT(DISTINCT install_id) AS installs FROM app_events;
+SELECT app_version, COUNT(*) AS events, COUNT(DISTINCT install_id) AS installs FROM app_events WHERE occurred_at > now() - interval '30 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 15;
+-- 화면 진입: 최근 30일, 설치 수와 진입 수
+SELECT route, COUNT(*) AS views, COUNT(DISTINCT install_id) AS installs, COUNT(DISTINCT session_id) AS sessions
+FROM app_events WHERE event_type = 'screen' AND occurred_at > now() - interval '30 days'
+GROUP BY 1 ORDER BY 2 DESC LIMIT 40;
+-- 시즌 중(9~10월) 화면 진입: 남아 있으면
+SELECT date_trunc('month', bucket_start) AS m, route, SUM(event_count) AS views
+FROM app_event_metrics WHERE event_type = 'screen'
+GROUP BY 1, 2 ORDER BY 1, 3 DESC;
+-- 누름(action): 최근 30일
+SELECT name, route, COUNT(*) AS taps, COUNT(DISTINCT install_id) AS installs
+FROM app_events WHERE event_type = 'action' AND occurred_at > now() - interval '30 days'
+GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 50;
+-- 화면 이동: 어디서 어디로 (최근 30일 상위)
+SELECT previous_route AS prev, route, COUNT(*) AS n
+FROM app_events WHERE event_type = 'screen' AND occurred_at > now() - interval '30 days'
+GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 30;
+-- 세션당 본 화면 수
+SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY c) AS median_screens, AVG(c)::numeric(6,2) AS avg_screens, COUNT(*) AS sessions
+FROM (SELECT session_id, COUNT(*) c FROM app_events WHERE event_type='screen' AND occurred_at > now() - interval '30 days' AND session_id IS NOT NULL GROUP BY 1) s;
+SQL
+  docker compose -f docker-compose.prod.yml cp /tmp/m3usage.sql postgres:/tmp/m3usage.sql
+  docker compose -f docker-compose.prod.yml exec -T -e PGOPTIONS='-c pg_stat_statements.track=none -c default_transaction_read_only=on' postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/m3usage.sql'
+  docker compose -f docker-compose.prod.yml exec -T postgres rm -f /tmp/m3usage.sql
+  rm -f /tmp/m3usage.sql
 }
 main </dev/null
