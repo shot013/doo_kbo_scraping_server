@@ -18,11 +18,12 @@ export const MONTH_BUCKETS: readonly MonthBucket[] = [
 ];
 
 /**
- * 이보다 적으면 앱이 흐린 점으로 그린다. 주전 타자는 한 달에 약 80~100타수, 선발 투수는 약 25~35이닝이다.
- * 타자는 주전의 1/4 정도(대략 5경기), 투수는 불펜이 한 달에 흔히 넘기는 10이닝을 기준으로 잡았다.
+ * 이보다 적으면 앱이 속 빈 점으로 그린다. 주전 타자는 한 달에 약 80~100타수, 선발 투수는 약 25~35이닝이다.
+ * 타자는 주전의 1/4 정도(대략 5경기)로 잡았다. 투수는 주력 불펜도 한 칸 평균이 9이닝쯤(2026 조동욱 75경기
+ * 56⅓이닝)이라 10이닝이면 불펜의 거의 모든 달이 표본 적음이 되므로 5이닝으로 잡았다(디자인·리뷰 의견, 2026-12-19).
  */
 export const LOW_SAMPLE_AT_BATS = 20;
-export const LOW_SAMPLE_OUTS = 30;
+export const LOW_SAMPLE_OUTS = 15;
 
 export interface MonthlyBattingInput {
   month: number;

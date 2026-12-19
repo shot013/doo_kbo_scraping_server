@@ -89,15 +89,20 @@ describe('buildMonthlyPitchingStats', () => {
     });
   });
 
-  it('10이닝 미만은 표본 부족, 아웃을 못 잡았으면 era가 null이다', () => {
+  it('5이닝 미만은 표본 부족, 아웃을 못 잡았으면 era가 null이다', () => {
     const result = buildMonthlyPitchingStats([
-      { month: 5, games: 6, outs: 29, earnedRuns: 4 },
+      { month: 5, games: 6, outs: 14, earnedRuns: 2 },
+      { month: 6, games: 4, outs: 15, earnedRuns: 1 },
       { month: 8, games: 1, outs: 0, earnedRuns: 3 },
     ]);
     expect(result[1]).toMatchObject({
-      inningsPitched: '9.2',
-      era: '3.72',
+      inningsPitched: '4.2',
+      era: '3.86',
       lowSample: true,
+    });
+    expect(result[2]).toMatchObject({
+      inningsPitched: '5.0',
+      lowSample: false,
     });
     expect(result[4]).toMatchObject({ era: null, lowSample: true });
   });
