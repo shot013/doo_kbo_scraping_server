@@ -1,77 +1,38 @@
 #!/usr/bin/env bash
-# One-off read-only (KAN-176): 월별 타율·평균자책 합산 쿼리를 운영 DB에서 시험하고, 표본 선수의 KBO 기록실 상황별(월별) 기록과 대조. 쓰기 없음.
+# One-off read-only (KAN-176): 표본 선수의 월별 합산(game_stats)을 다 더한 값이 KBO 공식 시즌 누적(season_*_stats)과 같은지 확인. 쓰기 없음, 외부 요청 없음.
 main() {
   cd ~/doo_kbo_scraping_server
   date -u
-  psqlq() {
-    docker compose -f docker-compose.prod.yml exec -T -e PGOPTIONS='-c pg_stat_statements.track=none -c default_transaction_read_only=on' postgres sh -c "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" $1"
-  }
   cat > /tmp/kan176.sql <<'SQL'
 \pset pager off
-WITH reg AS (SELECT gs.*, g.game_date FROM game_stats gs INNER JOIN games g ON g.id = gs.game_id WHERE g.season_year = 2026 AND g.status = 'FINISHED' AND g.series = 'REGULAR'),
-samples AS (
-  (SELECT 'bat_top' AS kind, player_id, stat_type FROM reg WHERE stat_type='BATTING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY SUM(at_bats) DESC LIMIT 2)
-  UNION ALL
-  (SELECT 'pit_starter', player_id, stat_type FROM reg WHERE stat_type='PITCHING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY SUM(FLOOR(innings_pitched)*3 + ROUND((innings_pitched-FLOOR(innings_pitched))*10)) DESC LIMIT 1)
-  UNION ALL
-  (SELECT 'pit_reliever', player_id, stat_type FROM reg WHERE stat_type='PITCHING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY COUNT(DISTINCT game_id) DESC LIMIT 1)
-  UNION ALL
-  (SELECT 'moved', player_id, stat_type FROM reg WHERE player_id IS NOT NULL GROUP BY player_id, stat_type HAVING COUNT(DISTINCT team_code) > 1 ORDER BY COUNT(DISTINCT game_id) DESC LIMIT 3))
-SELECT s.kind, s.player_id, s.stat_type, string_agg(DISTINCT r.team_code, ',') AS teams, MIN(r.player_name) AS name FROM samples s JOIN reg r ON r.player_id = s.player_id AND r.stat_type = s.stat_type GROUP BY 1,2,3 ORDER BY 1;
--- 서버 코드와 같은 모양의 월별 합산 (BATTING)
-WITH reg AS (SELECT gs.*, g.game_date FROM game_stats gs INNER JOIN games g ON g.id = gs.game_id WHERE g.season_year = 2026 AND g.status = 'FINISHED' AND g.series = 'REGULAR'),
-samples AS (
-  (SELECT 'bat_top' AS kind, player_id, stat_type FROM reg WHERE stat_type='BATTING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY SUM(at_bats) DESC LIMIT 2)
-  UNION ALL
-  (SELECT 'pit_starter', player_id, stat_type FROM reg WHERE stat_type='PITCHING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY SUM(FLOOR(innings_pitched)*3 + ROUND((innings_pitched-FLOOR(innings_pitched))*10)) DESC LIMIT 1)
-  UNION ALL
-  (SELECT 'pit_reliever', player_id, stat_type FROM reg WHERE stat_type='PITCHING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY COUNT(DISTINCT game_id) DESC LIMIT 1)
-  UNION ALL
-  (SELECT 'moved', player_id, stat_type FROM reg WHERE player_id IS NOT NULL GROUP BY player_id, stat_type HAVING COUNT(DISTINCT team_code) > 1 ORDER BY COUNT(DISTINCT game_id) DESC LIMIT 3))
-SELECT gs.player_id, EXTRACT(MONTH FROM g.game_date)::int AS month, COUNT(DISTINCT gs.game_id)::int AS games, SUM(gs.at_bats)::int AS "atBats", SUM(gs.hits)::int AS hits
-  FROM game_stats gs INNER JOIN games g ON g.id = gs.game_id
-  WHERE gs.stat_type = 'BATTING' AND gs.player_id IN (SELECT player_id FROM samples WHERE stat_type='BATTING') AND g.season_year = 2026 AND g.status = 'FINISHED' AND g.series = 'REGULAR'
-  GROUP BY 1, 2 ORDER BY 1, 2;
--- (PITCHING)
-WITH reg AS (SELECT gs.*, g.game_date FROM game_stats gs INNER JOIN games g ON g.id = gs.game_id WHERE g.season_year = 2026 AND g.status = 'FINISHED' AND g.series = 'REGULAR'),
-samples AS (
-  (SELECT 'bat_top' AS kind, player_id, stat_type FROM reg WHERE stat_type='BATTING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY SUM(at_bats) DESC LIMIT 2)
-  UNION ALL
-  (SELECT 'pit_starter', player_id, stat_type FROM reg WHERE stat_type='PITCHING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY SUM(FLOOR(innings_pitched)*3 + ROUND((innings_pitched-FLOOR(innings_pitched))*10)) DESC LIMIT 1)
-  UNION ALL
-  (SELECT 'pit_reliever', player_id, stat_type FROM reg WHERE stat_type='PITCHING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY COUNT(DISTINCT game_id) DESC LIMIT 1)
-  UNION ALL
-  (SELECT 'moved', player_id, stat_type FROM reg WHERE player_id IS NOT NULL GROUP BY player_id, stat_type HAVING COUNT(DISTINCT team_code) > 1 ORDER BY COUNT(DISTINCT game_id) DESC LIMIT 3))
-SELECT gs.player_id, EXTRACT(MONTH FROM g.game_date)::int AS month, COUNT(DISTINCT gs.game_id)::int AS games, SUM((FLOOR(gs.innings_pitched) * 3 + ROUND((gs.innings_pitched - FLOOR(gs.innings_pitched)) * 10)))::int AS outs, SUM(gs.earned_runs)::int AS "earnedRuns"
-  FROM game_stats gs INNER JOIN games g ON g.id = gs.game_id
-  WHERE gs.stat_type = 'PITCHING' AND gs.player_id IN (SELECT player_id FROM samples WHERE stat_type='PITCHING') AND g.season_year = 2026 AND g.status = 'FINISHED' AND g.series = 'REGULAR'
-  GROUP BY 1, 2 ORDER BY 1, 2;
--- 정규시즌 경기의 달별 수, player_id 비어 있는 비율
-SELECT EXTRACT(MONTH FROM game_date)::int AS month, COUNT(*) FROM games WHERE season_year = 2026 AND series = 'REGULAR' AND status = 'FINISHED' GROUP BY 1 ORDER BY 1;
-WITH reg AS (SELECT gs.*, g.game_date FROM game_stats gs INNER JOIN games g ON g.id = gs.game_id WHERE g.season_year = 2026 AND g.status = 'FINISHED' AND g.series = 'REGULAR'),
-samples AS (
-  (SELECT 'bat_top' AS kind, player_id, stat_type FROM reg WHERE stat_type='BATTING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY SUM(at_bats) DESC LIMIT 2)
-  UNION ALL
-  (SELECT 'pit_starter', player_id, stat_type FROM reg WHERE stat_type='PITCHING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY SUM(FLOOR(innings_pitched)*3 + ROUND((innings_pitched-FLOOR(innings_pitched))*10)) DESC LIMIT 1)
-  UNION ALL
-  (SELECT 'pit_reliever', player_id, stat_type FROM reg WHERE stat_type='PITCHING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY COUNT(DISTINCT game_id) DESC LIMIT 1)
-  UNION ALL
-  (SELECT 'moved', player_id, stat_type FROM reg WHERE player_id IS NOT NULL GROUP BY player_id, stat_type HAVING COUNT(DISTINCT team_code) > 1 ORDER BY COUNT(DISTINCT game_id) DESC LIMIT 3))
-SELECT stat_type, COUNT(*) AS total, SUM(CASE WHEN player_id IS NULL THEN 1 ELSE 0 END) AS no_player_id FROM reg GROUP BY 1;
-\copy (WITH reg AS (SELECT gs.*, g.game_date FROM game_stats gs INNER JOIN games g ON g.id = gs.game_id WHERE g.season_year = 2026 AND g.status = 'FINISHED' AND g.series = 'REGULAR'), samples AS (   (SELECT 'bat_top' AS kind, player_id, stat_type FROM reg WHERE stat_type='BATTING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY SUM(at_bats) DESC LIMIT 2)   UNION ALL   (SELECT 'pit_starter', player_id, stat_type FROM reg WHERE stat_type='PITCHING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY SUM(FLOOR(innings_pitched)*3 + ROUND((innings_pitched-FLOOR(innings_pitched))*10)) DESC LIMIT 1)   UNION ALL   (SELECT 'pit_reliever', player_id, stat_type FROM reg WHERE stat_type='PITCHING' AND player_id IS NOT NULL GROUP BY player_id, stat_type ORDER BY COUNT(DISTINCT game_id) DESC LIMIT 1)   UNION ALL   (SELECT 'moved', player_id, stat_type FROM reg WHERE player_id IS NOT NULL GROUP BY player_id, stat_type HAVING COUNT(DISTINCT team_code) > 1 ORDER BY COUNT(DISTINCT game_id) DESC LIMIT 3)) SELECT player_id || ' ' || stat_type FROM samples) TO '/tmp/kan176_ids.txt'
+WITH g AS (
+  SELECT gs.player_id, gs.player_name, gs.team_code, gs.stat_type, gs.game_id, gs.at_bats, gs.hits, gs.earned_runs,
+         (FLOOR(gs.innings_pitched) * 3 + ROUND((gs.innings_pitched - FLOOR(gs.innings_pitched)) * 10)) AS outs
+  FROM game_stats gs INNER JOIN games gm ON gm.id = gs.game_id
+  WHERE gm.season_year = 2026 AND gm.status = 'FINISHED' AND gm.series = 'REGULAR'
+), bat AS (
+  SELECT player_id, MIN(player_name) AS name, string_agg(DISTINCT team_code, ',') AS teams, COUNT(DISTINCT game_id) AS games, SUM(at_bats) AS ab, SUM(hits) AS h
+  FROM g WHERE stat_type = 'BATTING' AND player_id IN (54529, 66606, 54944, 62700, 77532) GROUP BY player_id
+)
+SELECT b.player_id, b.name, b.teams, b.games, b.ab, b.h, ROUND(b.h::numeric / NULLIF(b.ab, 0), 3) AS avg_sum,
+       (SELECT string_agg(s.team_code || ':' || s.games || 'G ' || s.at_bats || 'AB ' || s.hits || 'H ' || COALESCE(s.batting_average::text, '-'), ' / ') FROM season_batting_stats s WHERE s.season_year = 2026 AND s.player_name = b.name AND position(s.team_code IN b.teams) > 0) AS kbo
+FROM bat b ORDER BY 1;
+WITH g AS (
+  SELECT gs.player_id, gs.player_name, gs.team_code, gs.stat_type, gs.game_id, gs.earned_runs,
+         (FLOOR(gs.innings_pitched) * 3 + ROUND((gs.innings_pitched - FLOOR(gs.innings_pitched)) * 10)) AS outs
+  FROM game_stats gs INNER JOIN games gm ON gm.id = gs.game_id
+  WHERE gm.season_year = 2026 AND gm.status = 'FINISHED' AND gm.series = 'REGULAR'
+), pit AS (
+  SELECT player_id, MIN(player_name) AS name, string_agg(DISTINCT team_code, ',') AS teams, COUNT(DISTINCT game_id) AS games, SUM(outs) AS outs, SUM(earned_runs) AS er
+  FROM g WHERE stat_type = 'PITCHING' AND player_id IN (54640, 54768) GROUP BY player_id
+)
+SELECT p.player_id, p.name, p.teams, p.games, (p.outs / 3)::int || '.' || (p.outs % 3)::int AS ip, p.er, ROUND(p.er * 27.0 / NULLIF(p.outs, 0), 2) AS era_sum,
+       (SELECT string_agg(s.team_code || ':' || s.games || 'G ' || s.innings_pitched || 'IP ' || s.earned_runs || 'ER ' || COALESCE(s.era::text, '-'), ' / ') FROM season_pitching_stats s WHERE s.season_year = 2026 AND s.player_name = p.name AND position(s.team_code IN p.teams) > 0) AS kbo
+FROM pit p ORDER BY 1;
 SQL
   docker compose -f docker-compose.prod.yml cp /tmp/kan176.sql postgres:/tmp/kan176.sql
-  psqlq "-f /tmp/kan176.sql"
-  docker compose -f docker-compose.prod.yml cp postgres:/tmp/kan176_ids.txt /tmp/kan176_ids.txt
-  docker compose -f docker-compose.prod.yml exec -T postgres rm -f /tmp/kan176.sql /tmp/kan176_ids.txt
-  echo '## KBO 기록실 상황별(월별) 대조, 요청 사이 3초'
-  while read -r id type; do
-    if [ "$type" = "BATTING" ]; then path=HitterDetail; else path=PitcherDetail; fi
-    echo "### $id $type"
-    curl -s -m 20 -A 'Mozilla/5.0' "https://www.koreabaseball.com/Record/Player/$path/Situation.aspx?playerId=$id" \
-      | tr -d '\r' | sed 's/<[^>]*>/ /g' | tr -s ' \t' ' ' | grep -E '[0-9]+월|월별' | head -30
-    sleep 3
-  done < /tmp/kan176_ids.txt
-  rm -f /tmp/kan176_ids.txt /tmp/kan176.sql
+  docker compose -f docker-compose.prod.yml exec -T -e PGOPTIONS='-c pg_stat_statements.track=none -c default_transaction_read_only=on' postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/kan176.sql'
+  docker compose -f docker-compose.prod.yml exec -T postgres rm -f /tmp/kan176.sql
+  rm -f /tmp/kan176.sql
 }
 main </dev/null
