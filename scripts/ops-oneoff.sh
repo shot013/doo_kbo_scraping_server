@@ -26,6 +26,10 @@ GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 30;
 -- 세션당 본 화면 수
 SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY c) AS median_screens, AVG(c)::numeric(6,2) AS avg_screens, COUNT(*) AS sessions
 FROM (SELECT session_id, COUNT(*) c FROM app_events WHERE event_type='screen' AND occurred_at > now() - interval '30 days' AND session_id IS NOT NULL GROUP BY 1) s;
+-- 홈 카드 누름: 어떤 카드인지
+SELECT params::text AS p, COUNT(*) AS taps, COUNT(DISTINCT install_id) AS installs FROM app_events WHERE event_type='action' AND name='home_card_tap' GROUP BY 1 ORDER BY 2 DESC LIMIT 20;
+-- 설치별 세션 수 분포 (개발·QA 기기 가늠)
+SELECT install_id::text, app_version, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS events, MIN(occurred_at)::date AS first_day, MAX(occurred_at)::date AS last_day FROM app_events GROUP BY 1,2 ORDER BY 4 DESC LIMIT 30;
 SQL
   docker compose -f docker-compose.prod.yml cp /tmp/m3usage.sql postgres:/tmp/m3usage.sql
   docker compose -f docker-compose.prod.yml exec -T -e PGOPTIONS='-c pg_stat_statements.track=none -c default_transaction_read_only=on' postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/m3usage.sql'
