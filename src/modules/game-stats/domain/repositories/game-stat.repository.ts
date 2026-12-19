@@ -77,6 +77,24 @@ export interface OpponentPitchingSplit {
   battingAverageAllowed: string;
 }
 
+/**
+ * 선수 한 명의 정규시즌 경기 기록을 경기 날짜의 달(1~12)별로 GROUP BY 집계한 결과.
+ * `games.game_date`는 KBO 일정의 한국 날짜다. 이닝은 아웃 수로 바꿔 더한다.
+ */
+export interface MonthlyBattingSplit {
+  month: number;
+  games: number;
+  atBats: number;
+  hits: number;
+}
+
+export interface MonthlyPitchingSplit {
+  month: number;
+  games: number;
+  outs: number;
+  earnedRuns: number;
+}
+
 export type GameStatSortField =
   | 'id'
   | 'teamCode'
@@ -115,4 +133,12 @@ export interface GameStatRepository {
     playerId: number,
     seasonYear: number,
   ): Promise<OpponentPitchingSplit[]>;
+  findMonthlyBattingSplits(
+    playerId: number,
+    seasonYear: number,
+  ): Promise<MonthlyBattingSplit[]>;
+  findMonthlyPitchingSplits(
+    playerId: number,
+    seasonYear: number,
+  ): Promise<MonthlyPitchingSplit[]>;
 }

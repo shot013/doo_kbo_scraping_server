@@ -5,6 +5,8 @@ import {
   BattingAggregate,
   GAME_STAT_REPOSITORY,
   GameStatFilter,
+  MonthlyBattingSplit,
+  MonthlyPitchingSplit,
   OpponentBattingSplit,
   OpponentPitchingSplit,
   PitchingAggregate,
@@ -76,6 +78,26 @@ export class GameStatService {
     seasonYear: number,
   ): Promise<OpponentPitchingSplit[]> {
     return this.gameStatRepository.findOpponentPitchingSplits(
+      playerId,
+      seasonYear,
+    );
+  }
+
+  findMonthlyBattingSplits(
+    playerId: number,
+    seasonYear: number,
+  ): Promise<MonthlyBattingSplit[]> {
+    return this.gameStatRepository.findMonthlyBattingSplits(
+      playerId,
+      seasonYear,
+    );
+  }
+
+  findMonthlyPitchingSplits(
+    playerId: number,
+    seasonYear: number,
+  ): Promise<MonthlyPitchingSplit[]> {
+    return this.gameStatRepository.findMonthlyPitchingSplits(
       playerId,
       seasonYear,
     );

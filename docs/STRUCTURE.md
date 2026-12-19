@@ -310,6 +310,21 @@ flowchart LR
 
 허용 표는 `season_batting_stats`, `season_pitching_stats`, `standings`, `games`, `players`이고, 질문 기록·지표·공지 표는 읽기 전용 계정에 권한이 없습니다. 로컬 모델은 사용자 맥(Ollama)에서 돌고, 맥이 운영 서버로 연 SSH 역방향 터널(서버 docker0 주소의 11434 포트)로만 연결되며 DB에는 닿지 않습니다. Anthropic 키가 없으면 Haiku·Sonnet 단계는 건너뜁니다.
 
+### 4.10 선수 상세
+
+앱의 선수 상세(`GET /players/:id`)는 출처가 다른 기록을 한 응답으로 모읍니다. 위쪽 시즌 기록은 KBO가 공식으로 매긴 시즌 누적 값이고, 구단별 기록과 월별 그래프 값(KAN-176)은 경기별 기록(`game_stats`)을 선수 번호로 직접 더한 값입니다. 월별 값은 정규시즌 경기를 경기 날짜의 달로 묶은 뒤 3~4월, 5월, 6월, 7월, 8월, 9~10월 여섯 칸으로 다시 묶습니다. 시즌을 고르지 않으면 다른 조회처럼 현재 시즌(개막일 기준)을 씁니다.
+
+```mermaid
+flowchart LR
+  APP["앱 선수 상세"] -->|"GET /players/:id"| CTRL["PlayerController"]
+  CTRL --> SVC["PlayerService"]
+  SVC -->|"시즌 기록 (팀+이름 매칭)"| SEASON["season-stats<br/>KBO 시즌 누적"]
+  SVC -->|"구단별 · 월별 (선수 번호)"| STATS["game-stats<br/>경기별 기록 + games"]
+  SVC -->|"상대 투수·타자별"| PA["plate-appearances<br/>타석 기록"]
+  STATS -->|"달별 합계"| SPLIT["monthly-split<br/>여섯 칸 묶기 · 타율 · 평균자책 · 표본 적음"]
+  SPLIT --> SVC
+```
+
 ## 5. 빌드와 배포
 
 PR은 `develop`으로 합치고 이때는 CI 없이 로컬 검증과 리뷰어 검토만 거칩니다. 릴리스는 `develop`에서 `main`으로 합칩니다. `main`에 합쳐지면 검사를 다시 돌린 뒤 GitHub Actions가 SSH로 서버에서 배포 스크립트를 실행합니다. 서버 접속은 GitHub Actions로만 합니다.

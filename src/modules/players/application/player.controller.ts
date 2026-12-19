@@ -2,6 +2,10 @@ import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { parsePositiveIntQuery } from '../../../common/http/query-params';
 import { PaginatedResult } from '../../../common/pagination/pagination';
 import { Player, PlayerPosition } from '../domain/entities/player.entity';
+import {
+  MonthlyBattingStat,
+  MonthlyPitchingStat,
+} from '../domain/monthly-split';
 import { SeasonService } from '../../game/application/season.service';
 import { PlayerQueryDto } from './dto/player-query.dto';
 import {
@@ -35,6 +39,8 @@ export interface PlayerDetailResponse {
   vsTeamStats: PlayerVsTeamStat[];
   vsPitcherStats: PlayerVsPitcherStat[];
   vsBatterStats: PlayerVsBatterStat[];
+  monthlyBattingStats: MonthlyBattingStat[];
+  monthlyPitchingStats: MonthlyPitchingStat[];
 }
 
 @Controller('players')
@@ -81,13 +87,21 @@ export class PlayerController {
       parsePositiveIntQuery('seasonYear', seasonYearRaw),
     );
     const player = await this.playerService.findById(id);
-    const [statLines, vsTeamStats, vsPitcherStats, vsBatterStats] =
-      await Promise.all([
-        this.playerService.getStatLines(player, seasonYear),
-        this.playerService.getVsTeamStats(player, seasonYear),
-        this.playerService.getVsPitcherStats(player, seasonYear),
-        this.playerService.getVsBatterStats(player, seasonYear),
-      ]);
+    const [
+      statLines,
+      vsTeamStats,
+      vsPitcherStats,
+      vsBatterStats,
+      monthlyBattingStats,
+      monthlyPitchingStats,
+    ] = await Promise.all([
+      this.playerService.getStatLines(player, seasonYear),
+      this.playerService.getVsTeamStats(player, seasonYear),
+      this.playerService.getVsPitcherStats(player, seasonYear),
+      this.playerService.getVsBatterStats(player, seasonYear),
+      this.playerService.getMonthlyBattingStats(player, seasonYear),
+      this.playerService.getMonthlyPitchingStats(player, seasonYear),
+    ]);
 
     return {
       id: String(player.id),
@@ -100,6 +114,8 @@ export class PlayerController {
       vsTeamStats,
       vsPitcherStats,
       vsBatterStats,
+      monthlyBattingStats,
+      monthlyPitchingStats,
     };
   }
 }
