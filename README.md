@@ -265,7 +265,13 @@ npm run test           # 전체 테스트
 - `position`: `PITCHER`\|`CATCHER`\|`INFIELDER`\|`OUTFIELDER` (대소문자 무관). `seasonYear` 미지정 시 현재 시즌
 - 목록 응답의 각 선수에는 시즌 대표 기록(`primaryStat`, 없으면 `"기록 없음"`)이, 상세 응답에는 시즌 타/투 기록 라인(`statLines`)과 상대팀별 타율(타자)/피안타율(투수) 목록(`vsTeamStats`, 팀별 `teamCode`/`teamName`/`games`/`avg`)이 포함됨
 - 상세 응답에는 추가로 타자 전용 `vsPitcherStats`(상대 투수별 안타율: `pitcherId`/`pitcherName`/`pitcherTeamCode`/`atBats`/`hits`/`avg`)와 투수 전용 `vsBatterStats`(상대 타자별 삼진율: `batterId`/`batterName`/`batterTeamCode`/`atBats`/`strikeouts`/`strikeoutRate`)가 포함됨(포지션에 맞지 않는 쪽은 빈 배열). `plate-appearances`(타석 단위 문자중계 스크랩)를 시즌 단위로 집계해 만듦. 공식 기록과 같게 "번트안타"는 안타(타수 포함), "스트라이크 낫아웃"은 삼진(타수 포함)으로 셈. `strikeoutRate`는 삼진 ÷ 타수
-- `vsTeamStats`/`vsPitcherStats`/`vsBatterStats`는 정규시즌 경기만 집계함 (포스트시즌 제외)
+- 상세 응답의 `seasonYear`는 아래 기록들이 담은 시즌(요청에 없으면 현재 시즌, 정규시즌 개막 7일 전에 새 시즌으로 넘어감). 앱이 그래프 제목의 시즌과 아직 오지 않은 달을 정할 때 씀
+- 상세 응답에는 월별 기록도 포함됨(KAN-176): 타자 전용 `monthlyBattingStats`(`months`/`label`/`games`/`atBats`/`hits`/`avg`/`lowSample`)와 투수 전용 `monthlyPitchingStats`(`months`/`label`/`games`/`inningsPitched`/`earnedRuns`/`era`/`lowSample`), 포지션에 맞지 않는 쪽은 빈 배열. `game_stats`를 `player_id`로 경기 날짜(KST)의 달별로 합산해 만들므로 시즌 중 이적한 선수는 두 팀 기록이 함께 들어감
+  - 칸은 늘 여섯 개: `3~4월`(`months: [3, 4]`), `5월`, `6월`, `7월`, `8월`, `9~10월`. 3월 이전·10월 이후 정규시즌 경기는 맨 앞·맨 뒤 칸에 들어감. 그 시즌 출전이 하나도 없으면 빈 배열
+  - `avg`는 안타 ÷ 타수(소수 셋째 자리, 예 `"0.313"`), `era`는 자책점 × 27 ÷ 아웃 수(소수 둘째 자리, 예 `"3.72"`). 출전이 없는 칸(`games: 0`)과 타수 0·아웃 0인 칸은 `null`
+  - `inningsPitched`는 KBO 표기(`"9.2"` = 9⅔이닝)이고 합산은 아웃 수로 함
+  - `lowSample`은 출전했지만 타수 20 미만(타자) 또는 5이닝 미만(투수)인 칸에서 `true`. 출전이 없는 칸은 `false`
+- `vsTeamStats`/`vsPitcherStats`/`vsBatterStats`/`monthlyBattingStats`/`monthlyPitchingStats`는 정규시즌 경기만 집계함 (포스트시즌 제외)
 - `vsPitcherStats`/`vsBatterStats`는 표본이 너무 적은 매치업(예: 1타수 1안타)을 걸러내기 위해 시즌 개막 이후 경과 개월 수에 비례하는 최소 타수 기준(`minAtBats`)을 만족하는 매치업만 포함함 — 자세한 산출 근거는 [`docs/MATCHUP_SAMPLE_THRESHOLD.md`](docs/MATCHUP_SAMPLE_THRESHOLD.md) 참고
 
 ### Records (`src/modules/records`)
@@ -461,7 +467,7 @@ Controller (application/*.controller.ts)
 `Teams`/`Records`/`Game Results`/`Game Summaries`는 자체 domain/infrastructure 레이어 없이 다른 모듈의 Service를 조합해 응답을 만듭니다. `Players`만 자체 `PLAYER_REPOSITORY`를 가진 일반적인 조회 모듈입니다.
 
 - `GET /teams`, `GET /teams/:code`: `TeamsService`가 `StandingService`(순위/승패) + `GameService.getRecentForm()`(최근 5경기 폼) + `PlayerService`(로스터, 상세 조회 시)를 조합
-- `GET /players`, `GET /players/:id`: `PlayerService` → `PLAYER_REPOSITORY` 구현체가 조회, 시즌 대표 기록은 `SeasonBattingStatService`/`SeasonPitchingStatService`(팀코드+이름 매칭)로 붙임. `GET /players/:id`의 `vsTeamStats`는 `GameStatService.findOpponentBattingSplits()`/`findOpponentPitchingSplits()`가 `game_stats.player_id`로 필터링해 `games` 테이블과 조인, 상대팀(`CASE WHEN gs.team_code = g.home_team_code THEN away ELSE home`)별로 GROUP BY 집계
+- `GET /players`, `GET /players/:id`: `PlayerService` → `PLAYER_REPOSITORY` 구현체가 조회, 시즌 대표 기록은 `SeasonBattingStatService`/`SeasonPitchingStatService`(팀코드+이름 매칭)로 붙임. `GET /players/:id`의 `vsTeamStats`는 `GameStatService.findOpponentBattingSplits()`/`findOpponentPitchingSplits()`가 `game_stats.player_id`로 필터링해 `games` 테이블과 조인, 상대팀(`CASE WHEN gs.team_code = g.home_team_code THEN away ELSE home`)별로 GROUP BY 집계. `monthlyBattingStats`/`monthlyPitchingStats`는 `GameStatService.findMonthlyBattingSplits()`/`findMonthlyPitchingSplits()`가 같은 조건으로 `EXTRACT(MONTH FROM games.game_date)`별 GROUP BY 집계한 것을 `players/domain/monthly-split.ts`가 여섯 칸으로 묶음
 - `GET /records/batters`, `GET /records/pitchers`: `RecordsService`가 `SeasonBattingStatService`/`SeasonPitchingStatService`로 시즌 집계 리더보드를 만들고, `PlayerService.findAllPlayers()`(팀코드+이름 매칭)로 각 항목에 `playerId`를 붙임
 - 리더보드에는 규정 충족 선수만 나온다. 규정 여부는 `/scrape/season-stats`가 저장할 때 순위의 팀 경기 수로 판정한다: 타자 타석 ≥ 팀 경기 수 × 3.1(소수점 버림), 투수 이닝 ≥ 팀 경기 수. 이번에 갱신되지 않은 기존 행도 다시 판정하고, 경기를 치렀는데 0명이면 기존 값을 유지하고 수집 상태에 경고를 남긴다
 - `GET /game-results/recent`: `GameResultService`가 `GameService`(해당 날짜 종료 경기 목록) + `GameStatService.findByGameIds()`(경기별 박스스코어)를 조합해 베스트 활약 타자·투수 기록을 계산

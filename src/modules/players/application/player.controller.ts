@@ -2,6 +2,10 @@ import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { parsePositiveIntQuery } from '../../../common/http/query-params';
 import { PaginatedResult } from '../../../common/pagination/pagination';
 import { Player, PlayerPosition } from '../domain/entities/player.entity';
+import {
+  MonthlyBattingStat,
+  MonthlyPitchingStat,
+} from '../domain/monthly-split';
 import { SeasonService } from '../../game/application/season.service';
 import { PlayerQueryDto } from './dto/player-query.dto';
 import {
@@ -31,10 +35,14 @@ export interface PlayerDetailResponse {
   teamName: string;
   position: string;
   backNumber: number;
+  /** 아래 기록들이 담은 시즌. 요청에 없으면 SeasonService가 정한 현재 시즌(정규시즌 개막 7일 전에 새 시즌으로 넘어감). */
+  seasonYear: number;
   statLines: PlayerStatLine[];
   vsTeamStats: PlayerVsTeamStat[];
   vsPitcherStats: PlayerVsPitcherStat[];
   vsBatterStats: PlayerVsBatterStat[];
+  monthlyBattingStats: MonthlyBattingStat[];
+  monthlyPitchingStats: MonthlyPitchingStat[];
 }
 
 @Controller('players')
@@ -81,13 +89,21 @@ export class PlayerController {
       parsePositiveIntQuery('seasonYear', seasonYearRaw),
     );
     const player = await this.playerService.findById(id);
-    const [statLines, vsTeamStats, vsPitcherStats, vsBatterStats] =
-      await Promise.all([
-        this.playerService.getStatLines(player, seasonYear),
-        this.playerService.getVsTeamStats(player, seasonYear),
-        this.playerService.getVsPitcherStats(player, seasonYear),
-        this.playerService.getVsBatterStats(player, seasonYear),
-      ]);
+    const [
+      statLines,
+      vsTeamStats,
+      vsPitcherStats,
+      vsBatterStats,
+      monthlyBattingStats,
+      monthlyPitchingStats,
+    ] = await Promise.all([
+      this.playerService.getStatLines(player, seasonYear),
+      this.playerService.getVsTeamStats(player, seasonYear),
+      this.playerService.getVsPitcherStats(player, seasonYear),
+      this.playerService.getVsBatterStats(player, seasonYear),
+      this.playerService.getMonthlyBattingStats(player, seasonYear),
+      this.playerService.getMonthlyPitchingStats(player, seasonYear),
+    ]);
 
     return {
       id: String(player.id),
@@ -96,10 +112,13 @@ export class PlayerController {
       teamName: player.teamName,
       position: player.position.toLowerCase(),
       backNumber: player.backNumber ?? 0,
+      seasonYear,
       statLines,
       vsTeamStats,
       vsPitcherStats,
       vsBatterStats,
+      monthlyBattingStats,
+      monthlyPitchingStats,
     };
   }
 }
