@@ -269,7 +269,7 @@ npm run test           # 전체 테스트
   - 칸은 늘 여섯 개: `3~4월`(`months: [3, 4]`), `5월`, `6월`, `7월`, `8월`, `9~10월`. 3월 이전·10월 이후 정규시즌 경기는 맨 앞·맨 뒤 칸에 들어감. 그 시즌 출전이 하나도 없으면 빈 배열
   - `avg`는 안타 ÷ 타수(소수 셋째 자리, 예 `"0.313"`), `era`는 자책점 × 27 ÷ 아웃 수(소수 둘째 자리, 예 `"3.72"`). 출전이 없는 칸(`games: 0`)과 타수 0·아웃 0인 칸은 `null`
   - `inningsPitched`는 KBO 표기(`"9.2"` = 9⅔이닝)이고 합산은 아웃 수로 함
-  - `lowSample`은 출전했지만 타수 20 미만(타자) 또는 10이닝 미만(투수)인 칸에서 `true`. 출전이 없는 칸은 `false`
+  - `lowSample`은 출전했지만 타수 20 미만(타자) 또는 5이닝 미만(투수)인 칸에서 `true`. 출전이 없는 칸은 `false`
 - `vsTeamStats`/`vsPitcherStats`/`vsBatterStats`/`monthlyBattingStats`/`monthlyPitchingStats`는 정규시즌 경기만 집계함 (포스트시즌 제외)
 - `vsPitcherStats`/`vsBatterStats`는 표본이 너무 적은 매치업(예: 1타수 1안타)을 걸러내기 위해 시즌 개막 이후 경과 개월 수에 비례하는 최소 타수 기준(`minAtBats`)을 만족하는 매치업만 포함함 — 자세한 산출 근거는 [`docs/MATCHUP_SAMPLE_THRESHOLD.md`](docs/MATCHUP_SAMPLE_THRESHOLD.md) 참고
 
