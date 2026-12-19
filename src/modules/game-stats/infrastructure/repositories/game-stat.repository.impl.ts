@@ -18,6 +18,8 @@ import {
   GameStatFilter,
   GameStatRepository,
   GameStatSortField,
+  MonthlyBattingSplit,
+  MonthlyPitchingSplit,
   OpponentBattingSplit,
   OpponentPitchingSplit,
   PitchingAggregate,
@@ -61,6 +63,20 @@ interface RawOpponentPitchingRow {
   games: string;
   atBatsAgainst: string;
   hitsAllowed: string;
+}
+
+interface RawMonthlyBattingRow {
+  month: string;
+  games: string;
+  atBats: string | null;
+  hits: string | null;
+}
+
+interface RawMonthlyPitchingRow {
+  month: string;
+  games: string;
+  outs: string | null;
+  earnedRuns: string | null;
 }
 
 interface RawTeamBattingAggregateRow {
@@ -371,6 +387,50 @@ export class GameStatRepositoryImpl implements GameStatRepository {
     });
   }
 
+  async findMonthlyBattingSplits(
+    playerId: number,
+    seasonYear: number,
+  ): Promise<MonthlyBattingSplit[]> {
+    const { sql, params } = buildMonthlyAggregateQuery({
+      statType: 'BATTING',
+      playerId,
+      seasonYear,
+      selectExtra: `SUM(gs.at_bats)::int AS "atBats", SUM(gs.hits)::int AS hits`,
+    });
+    const rows = await this.ormRepository.query<RawMonthlyBattingRow[]>(
+      sql,
+      params,
+    );
+    return rows.map((row) => ({
+      month: Number(row.month),
+      games: Number(row.games),
+      atBats: Number(row.atBats) || 0,
+      hits: Number(row.hits) || 0,
+    }));
+  }
+
+  async findMonthlyPitchingSplits(
+    playerId: number,
+    seasonYear: number,
+  ): Promise<MonthlyPitchingSplit[]> {
+    const { sql, params } = buildMonthlyAggregateQuery({
+      statType: 'PITCHING',
+      playerId,
+      seasonYear,
+      selectExtra: `SUM(${OUTS_EXPR})::int AS outs, SUM(gs.earned_runs)::int AS "earnedRuns"`,
+    });
+    const rows = await this.ormRepository.query<RawMonthlyPitchingRow[]>(
+      sql,
+      params,
+    );
+    return rows.map((row) => ({
+      month: Number(row.month),
+      games: Number(row.games),
+      outs: Number(row.outs) || 0,
+      earnedRuns: Number(row.earnedRuns) || 0,
+    }));
+  }
+
   private toDomain(row: GameStatOrmEntity): GameStat {
     return new GameStat({ ...row });
   }
@@ -454,6 +514,31 @@ function buildOpponentAggregateQuery(options: {
     GROUP BY 1
     HAVING ${havingExpr}
     ORDER BY ${orderExpr}
+  `;
+
+  return { sql, params };
+}
+
+/** 구단별 집계(`buildOpponentAggregateQuery`)와 같은 조건으로 거르고 경기 날짜(KST)의 달로 묶는다. */
+export function buildMonthlyAggregateQuery(options: {
+  statType: 'BATTING' | 'PITCHING';
+  playerId: number;
+  seasonYear: number;
+  selectExtra: string;
+}): { sql: string; params: unknown[] } {
+  const { statType, playerId, seasonYear, selectExtra } = options;
+  const params: unknown[] = [statType, playerId, seasonYear];
+
+  const sql = `
+    SELECT
+      EXTRACT(MONTH FROM g.game_date)::int AS month,
+      COUNT(DISTINCT gs.game_id)::int AS games,
+      ${selectExtra}
+    FROM game_stats gs
+    INNER JOIN games g ON g.id = gs.game_id
+    WHERE gs.stat_type = $1 AND gs.player_id = $2 AND g.season_year = $3 AND ${SEASON_GAME_CONDITION}
+    GROUP BY 1
+    ORDER BY 1
   `;
 
   return { sql, params };

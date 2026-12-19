@@ -15,6 +15,12 @@ import { SeasonBattingStatService } from '../../season-stats/application/season-
 import { SeasonPitchingStatService } from '../../season-stats/application/season-pitching-stat.service';
 import { Player, PlayerPosition } from '../domain/entities/player.entity';
 import {
+  buildMonthlyBattingStats,
+  buildMonthlyPitchingStats,
+  MonthlyBattingStat,
+  MonthlyPitchingStat,
+} from '../domain/monthly-split';
+import {
   PLAYER_REPOSITORY,
   PlayerFilter,
 } from '../domain/repositories/player.repository';
@@ -277,6 +283,35 @@ export class PlayerService {
       seasonYear,
     );
     return splits.map((split) => toVsTeamStat(split, split.battingAverage));
+  }
+
+  /**
+   * 타자 전용: 월별 타율(KAN-176). 투수에게 호출하면 빈 배열을 반환한다.
+   * 구단별 기록과 같이 game_stats를 player_id로 합산하므로 시즌 중 이적한 선수는 두 팀 기록이 함께 들어간다.
+   */
+  async getMonthlyBattingStats(
+    player: Player,
+    seasonYear: number,
+  ): Promise<MonthlyBattingStat[]> {
+    if (player.position === PlayerPosition.PITCHER) return [];
+    const rows = await this.gameStatService.findMonthlyBattingSplits(
+      player.id,
+      seasonYear,
+    );
+    return buildMonthlyBattingStats(rows);
+  }
+
+  /** 투수 전용: 월별 평균자책(KAN-176). 타자에게 호출하면 빈 배열을 반환한다. */
+  async getMonthlyPitchingStats(
+    player: Player,
+    seasonYear: number,
+  ): Promise<MonthlyPitchingStat[]> {
+    if (player.position !== PlayerPosition.PITCHER) return [];
+    const rows = await this.gameStatService.findMonthlyPitchingSplits(
+      player.id,
+      seasonYear,
+    );
+    return buildMonthlyPitchingStats(rows);
   }
 
   /** 타자 전용: 상대 투수별 안타율. 투수에게 호출하면 빈 배열을 반환한다. */
