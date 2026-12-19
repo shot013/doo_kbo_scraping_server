@@ -20,7 +20,7 @@ SELECT name, route, COUNT(*) AS taps, COUNT(DISTINCT install_id) AS installs
 FROM app_events WHERE event_type = 'action' AND occurred_at > now() - interval '30 days'
 GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 50;
 -- 화면 이동: 어디서 어디로 (최근 30일 상위)
-SELECT params->>'previousRoute' AS prev, route, COUNT(*) AS n
+SELECT previous_route AS prev, route, COUNT(*) AS n
 FROM app_events WHERE event_type = 'screen' AND occurred_at > now() - interval '30 days'
 GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 30;
 -- 세션당 본 화면 수
