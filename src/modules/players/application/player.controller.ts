@@ -35,6 +35,8 @@ export interface PlayerDetailResponse {
   teamName: string;
   position: string;
   backNumber: number;
+  /** 아래 기록들이 담은 시즌. 요청에 없으면 SeasonService가 정한 현재 시즌(정규시즌 개막 7일 전에 새 시즌으로 넘어감). */
+  seasonYear: number;
   statLines: PlayerStatLine[];
   vsTeamStats: PlayerVsTeamStat[];
   vsPitcherStats: PlayerVsPitcherStat[];
@@ -110,6 +112,7 @@ export class PlayerController {
       teamName: player.teamName,
       position: player.position.toLowerCase(),
       backNumber: player.backNumber ?? 0,
+      seasonYear,
       statLines,
       vsTeamStats,
       vsPitcherStats,

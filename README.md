@@ -265,6 +265,7 @@ npm run test           # 전체 테스트
 - `position`: `PITCHER`\|`CATCHER`\|`INFIELDER`\|`OUTFIELDER` (대소문자 무관). `seasonYear` 미지정 시 현재 시즌
 - 목록 응답의 각 선수에는 시즌 대표 기록(`primaryStat`, 없으면 `"기록 없음"`)이, 상세 응답에는 시즌 타/투 기록 라인(`statLines`)과 상대팀별 타율(타자)/피안타율(투수) 목록(`vsTeamStats`, 팀별 `teamCode`/`teamName`/`games`/`avg`)이 포함됨
 - 상세 응답에는 추가로 타자 전용 `vsPitcherStats`(상대 투수별 안타율: `pitcherId`/`pitcherName`/`pitcherTeamCode`/`atBats`/`hits`/`avg`)와 투수 전용 `vsBatterStats`(상대 타자별 삼진율: `batterId`/`batterName`/`batterTeamCode`/`atBats`/`strikeouts`/`strikeoutRate`)가 포함됨(포지션에 맞지 않는 쪽은 빈 배열). `plate-appearances`(타석 단위 문자중계 스크랩)를 시즌 단위로 집계해 만듦. 공식 기록과 같게 "번트안타"는 안타(타수 포함), "스트라이크 낫아웃"은 삼진(타수 포함)으로 셈. `strikeoutRate`는 삼진 ÷ 타수
+- 상세 응답의 `seasonYear`는 아래 기록들이 담은 시즌(요청에 없으면 현재 시즌, 정규시즌 개막 7일 전에 새 시즌으로 넘어감). 앱이 그래프 제목의 시즌과 아직 오지 않은 달을 정할 때 씀
 - 상세 응답에는 월별 기록도 포함됨(KAN-176): 타자 전용 `monthlyBattingStats`(`months`/`label`/`games`/`atBats`/`hits`/`avg`/`lowSample`)와 투수 전용 `monthlyPitchingStats`(`months`/`label`/`games`/`inningsPitched`/`earnedRuns`/`era`/`lowSample`), 포지션에 맞지 않는 쪽은 빈 배열. `game_stats`를 `player_id`로 경기 날짜(KST)의 달별로 합산해 만들므로 시즌 중 이적한 선수는 두 팀 기록이 함께 들어감
   - 칸은 늘 여섯 개: `3~4월`(`months: [3, 4]`), `5월`, `6월`, `7월`, `8월`, `9~10월`. 3월 이전·10월 이후 정규시즌 경기는 맨 앞·맨 뒤 칸에 들어감. 그 시즌 출전이 하나도 없으면 빈 배열
   - `avg`는 안타 ÷ 타수(소수 셋째 자리, 예 `"0.313"`), `era`는 자책점 × 27 ÷ 아웃 수(소수 둘째 자리, 예 `"3.72"`). 출전이 없는 칸(`games: 0`)과 타수 0·아웃 0인 칸은 `null`
