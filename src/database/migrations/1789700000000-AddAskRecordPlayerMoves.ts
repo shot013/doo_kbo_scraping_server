@@ -12,6 +12,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *
  * `ask_record_reader`의 search_path를 ask_record 먼저로 두어 모델 SQL의 `players`가 이 뷰를 읽는다
  * (지시문과 시험 정답 SQL은 그대로). 뷰는 소유자 권한으로 원본 표를 읽으므로 원본 표 권한은 주지 않는다.
+ * 두 뷰가 players·player_transactions 열에 기대므로, 그 열 형식을 바꾸는 마이그레이션은 뷰를 지웠다가 다시 만든다.
  */
 export class AddAskRecordPlayerMoves1789700000000 implements MigrationInterface {
   name = 'AddAskRecordPlayerMoves1789700000000';
