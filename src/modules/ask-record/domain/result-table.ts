@@ -95,6 +95,13 @@ export const COLUMN_LABELS: Readonly<Record<string, string>> = {
   height_cm: '키(cm)',
   weight_kg: '몸무게(kg)',
   school: '출신 학교',
+  announced_on: '공시일',
+  move_type: '종류',
+  from_team_name: '이전 팀',
+  from_team_code: '이전 팀',
+  to_team_name: '새 팀',
+  to_team_code: '새 팀',
+  note: '비고',
   count: '개수',
   sum: '합계',
   max: '최고',
@@ -144,11 +151,15 @@ const TEAM_CODE_COLUMNS = new Set([
   'team_code',
   'home_team_code',
   'away_team_code',
+  'from_team_code',
+  'to_team_code',
 ]);
 const TEAM_NAME_COLUMNS = new Set([
   'team_name',
   'home_team_name',
   'away_team_name',
+  'from_team_name',
+  'to_team_name',
 ]);
 /** 기록 탭처럼 앞의 0을 뗀 세 자리로 보이는 비율 기록(".352"). 평균자책점·WHIP은 그대로. */
 const RATE_COLUMNS = new Set([

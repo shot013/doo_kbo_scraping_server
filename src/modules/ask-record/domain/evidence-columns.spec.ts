@@ -14,6 +14,10 @@ describe('completeEvidenceColumns', () => {
       's.rbi FROM season_batting_stats s',
       'player_name, team_name, s.rbi FROM season_batting_stats s',
     ],
+    [
+      "SELECT to_team_name FROM player_moves WHERE player_name = '구자욱'",
+      "SELECT announced_on, player_name, move_type, from_team_name, to_team_name FROM player_moves WHERE player_name = '구자욱'",
+    ],
   ])('puts the missing name columns first: %s', (sql, expected) => {
     const input = sql.startsWith('SELECT') ? sql : `SELECT ${sql}`;
     const output = expected.startsWith('SELECT')

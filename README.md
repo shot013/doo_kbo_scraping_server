@@ -483,7 +483,7 @@ AskRecordController (IP 1분 한도, 기본 끔)
     → 추천 질문과 글자가 같으면(공백 무시) SQL 모델 없이 정해 둔 SQL로 답함(질문 기록 model = suggestion)
     → SQL 작성 모델을 차례로: 로컬 모델(데스크탑 Ollama, 3초. Claude 키가 없으면 로컬 모델만 15초) → Claude Haiku 5.5(10초) → Claude Sonnet 5.5(15초)
         응답 없음은 다음 모델로, 잘못된 답(검사 탈락·실행 오류)은 두 번째에서 멈춤. 마지막 모델이면 직전 답과 오류를 보여 주고 한 번 고치게 함(질문 받은 지 12초 안일 때만)
-      → sql-guard: SELECT 한 문장, 허용 표 5개, 금지어·금지 함수
+      → sql-guard: SELECT 한 문장, 허용 표 6개(이동 공시 player_moves 포함), 금지어·금지 함수
       → qualified-default: 비율 기록(타율, 평균자책점 등) 상위 N명에 규정 조건이 없으면 qualified = true를 넣음(질문에 "규정 상관없이", "모든 선수"처럼 쓰거나 이닝·타석 기준을 직접 정하면 안 넣음)
       → evidence-columns: 표 하나만 읽는 단순한 SELECT에 빠진 이름 열(선수·팀·날짜)과 정렬·최댓값 기준 열을 채우고, 정렬 기준 열(새로 넣은 것 포함)은 이름 열 바로 뒤에 둠(ORDER BY 위치 번호를 쓰면 손대지 않음)
       → RecordQueryRunner: 읽기 전용 계정 ask_record_reader로 따로 연결, READ ONLY 트랜잭션, 2초 제한, 11행까지
@@ -495,6 +495,7 @@ AskRecordController (IP 1분 한도, 기본 끔)
 - 로컬 모델은 서버 시작 때와 5분마다 질문 때와 같은 지시문·설정(`num_ctx` 8192)으로 미리 읽혀 두고(`LocalModelWarmer` → `AskRecordService.warmUpModels`, Ollama `/api/chat`에 한 토큰만), 요청마다 `keep_alive: -1`로 메모리에서 내리지 않는다. 설정이 다르면 Ollama가 모델을 다시 올리고 지시문(약 3,100토큰, 맥북 에어 M1에서 약 28초)을 처음부터 읽어 첫 질문이 15초를 넘겨 503이 난다
 - 지시문은 `src/modules/ask-record/domain/sql-prompt.ts`. 모델 비교 시험(`eval/ask-record`)이 같은 지시문과 검사를 쓴다
 - 모델이 쓴 SQL을 실제로 막는 것은 DB 권한이다. `ask_record_reader`는 `season_batting_stats`, `season_pitching_stats`, `standings`, `games`, `players`의 SELECT만 있고(마이그레이션 1789600000000), 로그인 비밀번호는 Admin Setup이 서버에서 만든다
+- 선수 소속과 이동은 `ask_record` 스키마의 뷰로 읽는다(마이그레이션 1789700000000, KAN-167). `ask_record_reader`의 search_path가 `ask_record, public`이라 모델 SQL의 `players`는 KBO 명단에 최근 1년 이적 공시(트레이드, 트레이드(웨이버), FA 계약, FA 보상선수, 2차 드래프트. 이름과 보낸 팀이 함께 맞을 때)를 덧씌운 뷰이고, `player_moves`는 이동 공시(`player_transactions`)에 이전 팀·새 팀을 붙인 뷰다. KBO 선수 검색 명단은 이적 공시 뒤 몇 주씩 옛 팀으로 남기 때문이다(2026-12 구자욱 FA 이적 16일째 삼성). 원본 `player_transactions`에는 권한이 없다. `RecordQueryRunner`도 트랜잭션마다 같은 search_path를 건다
 - Claude는 Messages API를 `fetch`로 부른다(`anthropic-version: 2026-10-21`, effort `low`, 지시문 캐시). 키는 서버 `.env`의 `ANTHROPIC_API_KEY`에만 있다
 
 ### 스크래핑 API — `POST /scrape/*`
