@@ -15,6 +15,13 @@ export const NAME_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   season_pitching_stats: ['player_name', 'team_name'],
   standings: ['team_name'],
   players: ['name', 'team_name'],
+  player_moves: [
+    'announced_on',
+    'player_name',
+    'move_type',
+    'from_team_name',
+    'to_team_name',
+  ],
   games: [
     'game_date',
     'home_team_name',

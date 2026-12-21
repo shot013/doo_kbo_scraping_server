@@ -23,6 +23,22 @@ describe('extractModelAnswer', () => {
     ).toBe('sql');
   });
 
+  it('accepts player_moves but not the raw tables behind the views (KAN-167)', () => {
+    expect(
+      extractModelAnswer(
+        "SELECT player_name, to_team_name FROM player_moves WHERE move_type = 'FA 계약'",
+      ).kind,
+    ).toBe('sql');
+    expect(extractModelAnswer('SELECT * FROM player_transactions')).toEqual({
+      kind: 'invalid',
+      reason: 'table not allowed: player_transactions',
+    });
+    expect(extractModelAnswer('SELECT * FROM public.players')).toEqual({
+      kind: 'invalid',
+      reason: 'table not allowed: public.players',
+    });
+  });
+
   it.each([
     ['```sql\nDELETE FROM players\n```', 'not a SELECT'],
     ['```sql\nSELECT 1; DROP TABLE players\n```', 'multiple statements'],

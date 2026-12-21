@@ -16,6 +16,7 @@ export const ALLOWED_TABLES: readonly string[] = [
   'standings',
   'games',
   'players',
+  'player_moves',
 ];
 
 export const MAX_SQL_LENGTH = 2000;
