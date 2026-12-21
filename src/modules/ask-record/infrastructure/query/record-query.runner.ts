@@ -96,6 +96,11 @@ export class RecordQueryRunner implements RecordQuery, OnModuleDestroy {
         await client.query({
           text: `SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`,
         });
+        // players·player_moves는 ask_record 스키마의 뷰다(마이그레이션 1789700000000). 역할에도
+        // 걸어 두었지만 ASK_RECORD_DB_USERNAME으로 다른 계정을 써도 같은 표를 읽게 여기서도 건다.
+        await client.query({
+          text: 'SET LOCAL search_path = ask_record, public',
+        });
         return await work(client);
       } finally {
         await client.query({ text: 'ROLLBACK' });

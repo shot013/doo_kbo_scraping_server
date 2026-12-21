@@ -292,7 +292,7 @@ flowchart LR
 
 ### 4.9 기록 질문
 
-앱에서 말로 물은 질문을 SQL로 바꿔 답합니다. SQL은 사용자 데스크탑의 로컬 모델이 먼저 쓰고, 3초 안에 답이 없으면 Claude Haiku, 그다음 Claude Sonnet이 씁니다(Claude 키를 넣지 않으면 로컬 모델만 15초까지 기다립니다). 모델이 쓴 SQL은 검사를 거쳐 허용 표 다섯 개만 읽을 수 있는 읽기 전용 계정으로 2초 안에 실행하고, 결과 표를 보고 Haiku가 한두 문장 답을 씁니다(키가 없으면 정해 둔 기본 문장). 질문과 결과는 90일 보관하고, 같은 질문은 5분 동안 저장해 둔 답을 줍니다.
+앱에서 말로 물은 질문을 SQL로 바꿔 답합니다. SQL은 사용자 데스크탑의 로컬 모델이 먼저 쓰고, 3초 안에 답이 없으면 Claude Haiku, 그다음 Claude Sonnet이 씁니다(Claude 키를 넣지 않으면 로컬 모델만 15초까지 기다립니다). 모델이 쓴 SQL은 검사를 거쳐 허용 표 여섯 개만 읽을 수 있는 읽기 전용 계정으로 2초 안에 실행하고, 결과 표를 보고 Haiku가 한두 문장 답을 씁니다(키가 없으면 정해 둔 기본 문장). 질문과 결과는 90일 보관하고, 같은 질문은 5분 동안 저장해 둔 답을 줍니다.
 
 ```mermaid
 flowchart LR
@@ -300,7 +300,7 @@ flowchart LR
   LIM --> CACHE{"5분 안에<br/>같은 질문?"}
   CACHE -- "예" --> OUT
   CACHE -- "아니오" --> WRITE["SQL 작성<br/>로컬 모델(맥, SSH 터널) → Haiku → Sonnet"]
-  WRITE --> GUARD["검사<br/>SELECT 한 문장 · 허용 표 5개"]
+  WRITE --> GUARD["검사<br/>SELECT 한 문장 · 허용 표 6개"]
   GUARD --> RO[("읽기 전용 계정 ask_record_reader<br/>READ ONLY · 2초 · 11행")]
   RO --> TABLE["근거 표 · 기준 글자"]
   TABLE --> ANS["답 문장<br/>Haiku"]
@@ -308,7 +308,7 @@ flowchart LR
   LIM & OUT -. "기록" .-> LOG[("ask_record_questions<br/>90일")]
 ```
 
-허용 표는 `season_batting_stats`, `season_pitching_stats`, `standings`, `games`, `players`이고, 질문 기록·지표·공지 표는 읽기 전용 계정에 권한이 없습니다. 로컬 모델은 사용자 맥(Ollama)에서 돌고, 맥이 운영 서버로 연 SSH 역방향 터널(서버 docker0 주소의 11434 포트)로만 연결되며 DB에는 닿지 않습니다. Anthropic 키가 없으면 Haiku·Sonnet 단계는 건너뜁니다.
+허용 표는 `season_batting_stats`, `season_pitching_stats`, `standings`, `games`, `players`, `player_moves`이고, 질문 기록·지표·공지 표는 읽기 전용 계정에 권한이 없습니다. `players`와 `player_moves`는 `ask_record` 스키마의 뷰입니다. KBO 선수 명단은 트레이드·FA 이적이 공시된 뒤에도 몇 주씩 옛 팀으로 남아서, `players` 뷰는 최근 이적 공시가 있으면 새 팀으로 바꿔 보여 주고, `player_moves` 뷰는 선수 이동 공시에 이전 팀과 새 팀을 붙입니다. 로컬 모델은 사용자 맥(Ollama)에서 돌고, 맥이 운영 서버로 연 SSH 역방향 터널(서버 docker0 주소의 11434 포트)로만 연결되며 DB에는 닿지 않습니다. Anthropic 키가 없으면 Haiku·Sonnet 단계는 건너뜁니다.
 
 ### 4.10 선수 상세
 

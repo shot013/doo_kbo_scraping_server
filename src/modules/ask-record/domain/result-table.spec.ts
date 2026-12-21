@@ -87,6 +87,31 @@ describe('toResultTable', () => {
     expect(table.rows).toEqual([['KIA', 'SSG']]);
   });
 
+  it('labels player move columns and shortens their teams (KAN-167)', () => {
+    const table = toResultTable({
+      fields: [
+        { name: 'announced_on', typeId: VARCHAR },
+        { name: 'player_name', typeId: VARCHAR },
+        { name: 'move_type', typeId: VARCHAR },
+        { name: 'from_team_name', typeId: VARCHAR },
+        { name: 'to_team_name', typeId: VARCHAR },
+      ],
+      rows: [
+        ['2026-12-05', '구자욱', 'FA 계약', '삼성 라이온즈', 'SSG 랜더스'],
+      ],
+    });
+    expect(table.columns.map((c) => c.label)).toEqual([
+      '선수',
+      '공시일',
+      '종류',
+      '이전 팀',
+      '새 팀',
+    ]);
+    expect(table.rows).toEqual([
+      ['구자욱', '2026-12-05', 'FA 계약', '삼성', 'SSG'],
+    ]);
+  });
+
   it('keeps 10 rows and flags more', () => {
     const rows = Array.from({ length: 11 }, (_, i) => [String(i)]);
     const table = toResultTable({
