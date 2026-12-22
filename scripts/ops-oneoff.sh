@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-off read-only (KAN-167): 지시문 전후 qwen 7b 시험 결과 모으기. 읽기만 한다.
+# One-off read-only (KAN-167): 지시문 전후 qwen 7b 시험 결과 모으기. 읽기만 한다. 1797904431
 main() {
   cd ~/doo_kbo_scraping_server
   C="docker compose -f docker-compose.prod.yml exec -T app"
