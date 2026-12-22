@@ -20,7 +20,7 @@ const SQL_MAX_TOKENS = 2048;
  */
 export const LOCAL_KEEP_ALIVE = -1;
 /**
- * 모델을 메모리에 올리고 지시문(약 3,100토큰)을 처음부터 읽는 시간까지 기다린다.
+ * 모델을 메모리에 올리고 지시문(약 4,000토큰)을 처음부터 읽는 시간까지 기다린다.
  * 맥북 에어 M1에서 지시문 읽기만 약 28초(2026-12-18 운영에서 잼).
  */
 export const LOCAL_WARM_UP_TIMEOUT_MS = 90_000;

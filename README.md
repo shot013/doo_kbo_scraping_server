@@ -492,7 +492,7 @@ AskRecordController (IP 1분 한도, 기본 끔)
     → ask_record_questions 행을 결과로 갱신
 ```
 
-- 로컬 모델은 서버 시작 때와 5분마다 질문 때와 같은 지시문·설정(`num_ctx` 8192)으로 미리 읽혀 두고(`LocalModelWarmer` → `AskRecordService.warmUpModels`, Ollama `/api/chat`에 한 토큰만), 요청마다 `keep_alive: -1`로 메모리에서 내리지 않는다. 설정이 다르면 Ollama가 모델을 다시 올리고 지시문(약 3,100토큰, 맥북 에어 M1에서 약 28초)을 처음부터 읽어 첫 질문이 15초를 넘겨 503이 난다
+- 로컬 모델은 서버 시작 때와 5분마다 질문 때와 같은 지시문·설정(`num_ctx` 8192)으로 미리 읽혀 두고(`LocalModelWarmer` → `AskRecordService.warmUpModels`, Ollama `/api/chat`에 한 토큰만), 요청마다 `keep_alive: -1`로 메모리에서 내리지 않는다. 설정이 다르면 Ollama가 모델을 다시 올리고 지시문(약 4,000토큰. 맥북 에어 M1에서 3,100토큰일 때 약 28초)을 처음부터 읽어 첫 질문이 15초를 넘겨 503이 난다
 - 지시문은 `src/modules/ask-record/domain/sql-prompt.ts`. 모델 비교 시험(`eval/ask-record`)이 같은 지시문과 검사를 쓴다
 - 모델이 쓴 SQL을 실제로 막는 것은 DB 권한이다. `ask_record_reader`는 `season_batting_stats`, `season_pitching_stats`, `standings`, `games`, `players`의 SELECT만 있고(마이그레이션 1789600000000), 로그인 비밀번호는 Admin Setup이 서버에서 만든다
 - 선수 소속과 이동은 `ask_record` 스키마의 뷰로 읽는다(마이그레이션 1789700000000, KAN-167). `ask_record_reader`의 search_path가 `ask_record, public`이라 모델 SQL의 `players`는 KBO 명단에 최근 1년 이적 공시(트레이드, 트레이드(웨이버), FA 계약, FA 보상선수, 2차 드래프트. 이름과 보낸 팀이 함께 맞을 때)를 덧씌운 뷰이고, `player_moves`는 이동 공시(`player_transactions`)에 이전 팀·새 팀을 붙인 뷰다. KBO 선수 검색 명단은 이적 공시 뒤 몇 주씩 옛 팀으로 남기 때문이다(2026-12 구자욱 FA 이적 16일째 삼성). 원본 `player_transactions`에는 권한이 없다. `RecordQueryRunner`도 트랜잭션마다 같은 search_path를 건다

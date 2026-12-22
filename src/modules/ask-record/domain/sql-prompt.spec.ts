@@ -14,7 +14,7 @@ describe('buildSqlSystemPrompt', () => {
     expect(prompt).toContain('있는 시즌: 2026, 2027');
   });
 
-  it('여는 다섯 표를 모두 설명한다', () => {
+  it('여는 여섯 표를 모두 설명한다', () => {
     const prompt = buildSqlSystemPrompt(2026, [2026]);
 
     for (const table of [
@@ -23,6 +23,7 @@ describe('buildSqlSystemPrompt', () => {
       'standings',
       'games',
       'players',
+      'player_moves',
     ]) {
       expect(prompt).toContain(`${table} — `);
     }
@@ -52,7 +53,7 @@ describe('buildSqlSystemPrompt', () => {
     expect(selects.length).toBeGreaterThanOrEqual(10);
     for (const sql of selects) {
       expect(sql).toMatch(
-        /^SELECT (player_name, team_name|team_name|name|game_date|count\(|sum\()/,
+        /^SELECT (player_name, team_name|team_name|name|game_date|announced_on, player_name|count\(|sum\()/,
       );
     }
   });
