@@ -1,0 +1,358 @@
+[
+  {
+    "id": "B01",
+    "category": "순위",
+    "question": "두산에서 출루율 가장 높은 타자 누구?",
+    "expect": "sql",
+    "gold": "SELECT player_name, team_name, on_base_pct FROM season_batting_stats WHERE season_year = 2026 AND team_code = 'OB' AND qualified = true AND on_base_pct = (SELECT max(on_base_pct) FROM season_batting_stats WHERE season_year = 2026 AND team_code = 'OB' AND qualified = true)"
+  },
+  {
+    "id": "B02",
+    "category": "순위",
+    "question": "LG 선발 중에 평균자책점 제일 좋은 투수는 누구지",
+    "expect": "sql",
+    "gold": "SELECT player_name, team_name, era FROM season_pitching_stats WHERE season_year = 2026 AND team_code = 'LG' AND qualified = true AND era = (SELECT min(era) FROM season_pitching_stats WHERE season_year = 2026 AND team_code = 'LG' AND qualified = true)"
+  },
+  {
+    "id": "B03",
+    "category": "순위",
+    "question": "롯데 타자 OPS 순위 3명만",
+    "expect": "sql",
+    "ordered": true,
+    "gold": "SELECT player_name, team_name, ops FROM season_batting_stats WHERE season_year = 2026 AND team_code = 'LT' AND qualified = true ORDER BY ops DESC LIMIT 3"
+  },
+  {
+    "id": "B04",
+    "category": "순위",
+    "question": "장타율 좋은 타자 다섯 명 뽑아줘",
+    "expect": "sql",
+    "ordered": true,
+    "gold": "SELECT player_name, team_name, slugging_pct FROM season_batting_stats WHERE season_year = 2026 AND qualified = true ORDER BY slugging_pct DESC LIMIT 5"
+  },
+  {
+    "id": "B05",
+    "category": "순위",
+    "question": "세이브 많은 투수 4명 알려줘",
+    "expect": "sql",
+    "ordered": true,
+    "gold": "SELECT player_name, team_name, saves FROM season_pitching_stats WHERE season_year = 2026 ORDER BY saves DESC LIMIT 4"
+  },
+  {
+    "id": "B06",
+    "category": "순위",
+    "question": "삼진 많이 당한 타자 2명",
+    "expect": "sql",
+    "ordered": true,
+    "gold": "SELECT player_name, team_name, strikeouts FROM season_batting_stats WHERE season_year = 2026 ORDER BY strikeouts DESC LIMIT 2"
+  },
+  {
+    "id": "B07",
+    "category": "순위",
+    "question": "SSG 투수 탈삼진 많은 순 3명",
+    "expect": "sql",
+    "ordered": true,
+    "gold": "SELECT player_name, team_name, strikeouts_pitched FROM season_pitching_stats WHERE season_year = 2026 AND team_code = 'SK' ORDER BY strikeouts_pitched DESC LIMIT 3"
+  },
+  {
+    "id": "B08",
+    "category": "순위",
+    "question": "NC에서 안타 제일 많이 친 사람",
+    "expect": "sql",
+    "gold": "SELECT player_name, team_name, hits FROM season_batting_stats WHERE season_year = 2026 AND team_code = 'NC' AND hits = (SELECT max(hits) FROM season_batting_stats WHERE season_year = 2026 AND team_code = 'NC')"
+  },
+  {
+    "id": "B09",
+    "category": "순위",
+    "question": "한화 투수 중 홀드 제일 많은 사람은?",
+    "expect": "sql",
+    "gold": "SELECT player_name, team_name, holds FROM season_pitching_stats WHERE season_year = 2026 AND team_code = 'HH' AND holds = (SELECT max(holds) FROM season_pitching_stats WHERE season_year = 2026 AND team_code = 'HH')"
+  },
+  {
+    "id": "B10",
+    "category": "순위",
+    "question": "사구 제일 많이 맞은 타자는 누구야?",
+    "expect": "sql",
+    "gold": "SELECT player_name, team_name, hit_by_pitch FROM season_batting_stats WHERE season_year = 2026 AND hit_by_pitch = (SELECT max(hit_by_pitch) FROM season_batting_stats WHERE season_year = 2026)"
+  },
+  {
+    "id": "B11",
+    "category": "순위",
+    "question": "규정타석 타자 중에 타율 꼴찌는 누구야?",
+    "expect": "sql",
+    "gold": "SELECT player_name, team_name, batting_average FROM season_batting_stats WHERE season_year = 2026 AND qualified = true AND batting_average = (SELECT min(batting_average) FROM season_batting_stats WHERE season_year = 2026 AND qualified = true)"
+  },
+  {
+    "id": "B12",
+    "category": "순위",
+    "question": "도루 실패 가장 많은 선수가 누구야",
+    "expect": "sql",
+    "gold": "SELECT player_name, team_name, caught_stealing FROM season_batting_stats WHERE season_year = 2026 AND caught_stealing = (SELECT max(caught_stealing) FROM season_batting_stats WHERE season_year = 2026)"
+  },
+  {
+    "id": "B13",
+    "category": "팀",
+    "question": "팀 타율이 제일 낮은 팀은 어디?",
+    "expect": "sql",
+    "gold": "SELECT team_name, batting_average FROM standings WHERE season_year = 2026 AND batting_average = (SELECT min(batting_average) FROM standings WHERE season_year = 2026)"
+  },
+  {
+    "id": "B14",
+    "category": "팀",
+    "question": "무승부 제일 많이 한 팀은?",
+    "expect": "sql",
+    "gold": "SELECT team_name, draws FROM standings WHERE season_year = 2026 AND draws = (SELECT max(draws) FROM standings WHERE season_year = 2026)"
+  },
+  {
+    "id": "B15",
+    "category": "팀",
+    "question": "최종 순위 3위 팀이 어디였지?",
+    "expect": "sql",
+    "gold": "SELECT team_name, rank FROM standings WHERE season_year = 2026 AND rank = 3"
+  },
+  {
+    "id": "B16",
+    "category": "팀",
+    "question": "정규시즌 상위 5팀 순서대로 보여줘",
+    "expect": "sql",
+    "ordered": true,
+    "gold": "SELECT team_name, win_rate FROM standings WHERE season_year = 2026 ORDER BY win_rate DESC LIMIT 5"
+  },
+  {
+    "id": "B17",
+    "category": "팀",
+    "question": "한화 원정 성적 어땠어",
+    "expect": "sql",
+    "gold": "SELECT team_name, away_record FROM standings WHERE season_year = 2026 AND team_code = 'HH'"
+  },
+  {
+    "id": "B18",
+    "category": "팀",
+    "question": "키움 득점이랑 실점 알려줘",
+    "expect": "sql",
+    "gold": "SELECT team_name, runs_scored, runs_allowed FROM standings WHERE season_year = 2026 AND team_code = 'WO'"
+  },
+  {
+    "id": "B19",
+    "category": "팀",
+    "question": "기아랑 엔씨 중에 어디가 더 많이 이겼어?",
+    "expect": "sql",
+    "gold": "SELECT team_name, wins FROM standings WHERE season_year = 2026 AND team_code IN ('HT', 'NC') ORDER BY wins DESC"
+  },
+  {
+    "id": "B20",
+    "category": "팀",
+    "question": "80승 이상 한 팀 몇 개야?",
+    "expect": "sql",
+    "gold": "SELECT count(*) AS \"팀 수\" FROM standings WHERE season_year = 2026 AND wins >= 80"
+  },
+  {
+    "id": "B21",
+    "category": "경기",
+    "question": "두산이 LG 상대로 정규시즌 몇 번 이겼어?",
+    "expect": "sql",
+    "gold": "SELECT count(*) AS \"승리 수\" FROM games WHERE season_year = 2026 AND series = 'REGULAR' AND status = 'FINISHED' AND ((home_team_code = 'OB' AND away_team_code = 'LG' AND home_score > away_score) OR (away_team_code = 'OB' AND home_team_code = 'LG' AND away_score > home_score))"
+  },
+  {
+    "id": "B22",
+    "category": "경기",
+    "question": "롯데 삼성전 롯데 승수 알려줘",
+    "expect": "sql",
+    "gold": "SELECT count(*) AS \"승리 수\" FROM games WHERE season_year = 2026 AND series = 'REGULAR' AND status = 'FINISHED' AND ((home_team_code = 'LT' AND away_team_code = 'SS' AND home_score > away_score) OR (away_team_code = 'LT' AND home_team_code = 'SS' AND away_score > home_score))"
+  },
+  {
+    "id": "B23",
+    "category": "경기",
+    "question": "SSG가 문학에서 진 정규시즌 경기 몇 번?",
+    "expect": "sql",
+    "gold": "SELECT count(*) AS \"경기 수\" FROM games WHERE season_year = 2026 AND series = 'REGULAR' AND status = 'FINISHED' AND stadium = '문학' AND home_team_code = 'SK' AND home_score < away_score"
+  },
+  {
+    "id": "B24",
+    "category": "경기",
+    "question": "정규시즌 무승부 경기 총 몇 번 나왔어?",
+    "expect": "sql",
+    "gold": "SELECT count(*) AS \"경기 수\" FROM games WHERE season_year = 2026 AND series = 'REGULAR' AND status = 'FINISHED' AND home_score = away_score"
+  },
+  {
+    "id": "B25",
+    "category": "경기",
+    "question": "한국시리즈 1차전 결과 알려줘",
+    "expect": "sql",
+    "gold": "SELECT game_date, home_team_name, home_score, away_team_name, away_score FROM games WHERE season_year = 2026 AND series = 'KOREAN_SERIES' AND series_game_number = 1 AND status = 'FINISHED'"
+  },
+  {
+    "id": "B26",
+    "category": "경기",
+    "question": "한 팀이 제일 많은 점수 낸 경기 언제야?",
+    "expect": "sql",
+    "gold": "SELECT game_date, home_team_name, home_score, away_team_name, away_score FROM games WHERE season_year = 2026 AND status = 'FINISHED' AND greatest(home_score, away_score) = (SELECT max(greatest(home_score, away_score)) FROM games WHERE season_year = 2026 AND status = 'FINISHED')"
+  },
+  {
+    "id": "B27",
+    "category": "경기",
+    "question": "8월 정규시즌 경기 몇 번 했어?",
+    "expect": "sql",
+    "gold": "SELECT count(*) AS \"경기 수\" FROM games WHERE season_year = 2026 AND series = 'REGULAR' AND status = 'FINISHED' AND game_date >= '2026-08-01' AND game_date < '2026-09-01'"
+  },
+  {
+    "id": "B28",
+    "category": "타자",
+    "question": "문보경 홈런 몇 방 쳤어",
+    "expect": "sql",
+    "gold": "SELECT player_name, team_name, home_runs FROM season_batting_stats WHERE season_year = 2026 AND player_name = '문보경'"
+  },
+  {
+    "id": "B29",
+    "category": "타자",
+    "question": "박해민 도루랑 타율 좀 알려줄래",
+    "expect": "sql",
+    "gold": "SELECT player_name, team_name, stolen_bases, batting_average FROM season_batting_stats WHERE season_year = 2026 AND player_name = '박해민'"
+  },
+  {
+    "id": "B30",
+    "category": "타자",
+    "question": "양의지 득점권에서 얼마나 쳤어?",
+    "expect": "sql",
+    "gold": "SELECT player_name, team_name, scoring_position_avg FROM season_batting_stats WHERE season_year = 2026 AND player_name = '양의지'"
+  },
+  {
+    "id": "B31",
+    "category": "투수",
+    "question": "곽빈 이닝 몇 이닝 던졌어",
+    "expect": "sql",
+    "gold": "SELECT player_name, team_name, innings_pitched FROM season_pitching_stats WHERE season_year = 2026 AND player_name = '곽빈'"
+  },
+  {
+    "id": "B32",
+    "category": "투수",
+    "question": "원태인 몇 승이야",
+    "expect": "sql",
+    "gold": "SELECT player_name, team_name, wins FROM season_pitching_stats WHERE season_year = 2026 AND player_name = '원태인'"
+  },
+  {
+    "id": "B33",
+    "category": "비교",
+    "question": "원태인 곽빈 탈삼진 누가 많아?",
+    "expect": "sql",
+    "gold": "SELECT player_name, team_name, strikeouts_pitched FROM season_pitching_stats WHERE season_year = 2026 AND player_name IN ('원태인', '곽빈') ORDER BY strikeouts_pitched DESC"
+  },
+  {
+    "id": "B34",
+    "category": "조건 세기",
+    "question": "타율 3할 넘는 규정타석 타자 몇 명?",
+    "expect": "sql",
+    "gold": "SELECT count(*) AS \"선수 수\" FROM season_batting_stats WHERE season_year = 2026 AND qualified = true AND batting_average >= 0.3"
+  },
+  {
+    "id": "B35",
+    "category": "조건 세기",
+    "question": "LG에서 홈런 10개 이상 친 선수 몇 명이야?",
+    "expect": "sql",
+    "gold": "SELECT count(*) AS \"선수 수\" FROM season_batting_stats WHERE season_year = 2026 AND team_code = 'LG' AND home_runs >= 10"
+  },
+  {
+    "id": "B36",
+    "category": "선수 정보",
+    "question": "리그에서 키 제일 큰 선수 누구야?",
+    "expect": "sql",
+    "gold": "SELECT name, team_name, height_cm FROM players WHERE height_cm = (SELECT max(height_cm) FROM players)"
+  },
+  {
+    "id": "B37",
+    "category": "선수 정보",
+    "question": "삼성에서 제일 어린 선수는?",
+    "expect": "sql",
+    "gold": "SELECT name, team_name, birth_date FROM players WHERE team_code = 'SS' AND birth_date = (SELECT max(birth_date) FROM players WHERE team_code = 'SS')"
+  },
+  {
+    "id": "B38",
+    "category": "선수 정보",
+    "question": "구자욱 지금 어느 팀 소속이야?",
+    "expect": "sql",
+    "gold": "SELECT name, team_name FROM players WHERE name = '구자욱'"
+  },
+  {
+    "id": "B39",
+    "category": "선수 정보",
+    "question": "KT 투수 몇 명 있어?",
+    "expect": "sql",
+    "gold": "SELECT count(*) AS \"선수 수\" FROM players WHERE team_code = 'KT' AND position = 'PITCHER'"
+  },
+  {
+    "id": "B40",
+    "category": "이동",
+    "question": "구자욱 이번에 어디랑 계약했어?",
+    "expect": "sql",
+    "gold": "SELECT announced_on, player_name, move_type, from_team_name, to_team_name FROM player_moves WHERE player_name = '구자욱' AND to_team_code IS NOT NULL ORDER BY announced_on"
+  },
+  {
+    "id": "B41",
+    "category": "이동",
+    "question": "김호령 FA로 옮긴 거야?",
+    "expect": "sql",
+    "gold": "SELECT announced_on, player_name, move_type, from_team_name, to_team_name FROM player_moves WHERE player_name = '김호령' AND move_type IN ('FA 자격취득', 'FA 계약') ORDER BY announced_on"
+  },
+  {
+    "id": "B42",
+    "category": "이동",
+    "question": "SSG가 이번 겨울 새로 데려온 선수들 알려줘",
+    "expect": "sql",
+    "gold": "SELECT announced_on, player_name, move_type, from_team_name, to_team_name FROM player_moves WHERE to_team_code = 'SK' AND from_team_code IS DISTINCT FROM 'SK' AND announced_on >= '2026-10-01' ORDER BY announced_on LIMIT 10"
+  },
+  {
+    "id": "B43",
+    "category": "이동",
+    "question": "KIA에서 이번 스토브리그에 나간 선수 누구누구야",
+    "expect": "sql",
+    "gold": "SELECT announced_on, player_name, move_type, from_team_name, to_team_name FROM player_moves WHERE from_team_code = 'HT' AND to_team_code <> 'HT' AND announced_on >= '2026-10-01' ORDER BY announced_on LIMIT 10"
+  },
+  {
+    "id": "B44",
+    "category": "이동",
+    "question": "이번 겨울 트레이드 몇 건 있었어?",
+    "expect": "sql",
+    "gold": "SELECT count(*) AS \"트레이드 수\" FROM player_moves WHERE move_type IN ('트레이드', '트레이드(웨이버)') AND announced_on >= '2026-10-01'"
+  },
+  {
+    "id": "B45",
+    "category": "범위 밖",
+    "question": "구자욱 SSG랑 얼마에 계약했어?",
+    "expect": "OUT_OF_SCOPE"
+  },
+  {
+    "id": "B46",
+    "category": "범위 밖",
+    "question": "두산은 왜 포수를 안 사?",
+    "expect": "OUT_OF_SCOPE"
+  },
+  {
+    "id": "B47",
+    "category": "범위 밖",
+    "question": "곽빈 5월 평균자책점 얼마였어?",
+    "expect": "OUT_OF_SCOPE"
+  },
+  {
+    "id": "B48",
+    "category": "범위 밖",
+    "question": "오늘 경기 몇 시에 해?",
+    "expect": "OUT_OF_SCOPE"
+  },
+  {
+    "id": "B49",
+    "category": "범위 밖",
+    "question": "양의지 도루 저지율 알려줘",
+    "expect": "OUT_OF_SCOPE"
+  },
+  {
+    "id": "B50",
+    "category": "기록 없음",
+    "question": "2025년 평균자책점 1위 누구였어?",
+    "expect": "NO_RECORD"
+  },
+  {
+    "id": "B51",
+    "category": "기록 없음",
+    "question": "2021 시즌 kt 몇 승 했어?",
+    "expect": "NO_RECORD"
+  }
+]
