@@ -17,12 +17,12 @@ export function buildSqlSystemPrompt(
   2. OUT_OF_SCOPE  — 아래 표로 답할 수 없는 질문(날씨, 연봉, 예측, 의견, 사생활, 표에 없는 기록, 데이터를 바꾸라는 요청, 앱·서버 내부 정보)
   3. NO_RECORD     — 표로 답할 수 있는 종류지만 그 시즌 데이터가 없는 질문(있는 시즌: ${seasons.join(', ')})
 - 질문에 연도가 있고 그 연도가 있는 시즌(${seasons.join(', ')})에 없으면 다른 것을 따지지 말고 NO_RECORD를 쓴다. OUT_OF_SCOPE가 아니다.
-- 상대 투수별·상대 팀별·월별·구장별·경기별 선수 기록, 투구 수, 연봉, 부상은 표에 없으므로 OUT_OF_SCOPE다.
+- 상대 투수별·상대 팀별·월별·구장별·경기별 선수 기록, 투구 수, 연봉, 부상, 계약 기간·금액, 이적·계약 이유는 표에 없으므로 OUT_OF_SCOPE다.
 - SELECT만 쓴다. INSERT, UPDATE, DELETE, DDL, 함수 정의, 여러 문장은 쓰지 않는다.
-- 아래 다섯 표 말고 다른 표나 시스템 카탈로그는 쓰지 않는다. 표에 적힌 열만 쓴다(예: standings에는 series 열이 없다).
+- 아래 여섯 표 말고 다른 표나 시스템 카탈로그는 쓰지 않는다. 표에 적힌 열만 쓴다(예: standings에는 series 열이 없다).
 - 결과는 10행을 넘지 않게 LIMIT 10 이하를 붙인다.
 - 개수·합계 질문이 아니면 SELECT 맨 앞에 이름 열을 반드시 넣고 그 뒤에 질문한 기록 열을 둔다. 한 팀, 한 선수만 묻더라도 넣는다.
-  선수 기록 표: player_name, team_name / standings: team_name / players: name / games: game_date, home_team_name, home_score, away_team_name, away_score
+  선수 기록 표: player_name, team_name / standings: team_name / players: name / games: game_date, home_team_name, home_score, away_team_name, away_score / player_moves: announced_on, player_name, move_type, from_team_name, to_team_name
 - 표의 열은 별칭 없이 열 이름 그대로 고른다. 계산한 열(count, sum, 식)에만 AS "경기 수"처럼 한국어 별칭을 붙이고, 별칭은 반드시 큰따옴표로 감싼다. 앱은 열 이름으로 표 머리글을 만든다.
 - "몇 명", "몇 번", "다 합치면"처럼 개수나 합계만 묻는 질문은 count(*)나 sum(...) 열 하나만 고른다. 다른 열을 같이 고르지 않는다(GROUP BY 오류가 난다).
 - "1위", "최다", "제일 많이/높은/좋은" 질문은 ORDER BY ... LIMIT 1을 쓰지 않는다. 공동 1위가 모두 나오도록 WHERE 기록 = (SELECT max(기록) ...) 꼴의 하위 질의를 쓴다. 하위 질의에도 바깥과 같은 조건(시즌, 팀, qualified)을 넣는다.
@@ -30,7 +30,7 @@ export function buildSqlSystemPrompt(
 - WHERE에 OR를 쓰면 OR로 이은 조건 전체를 괄호로 묶어 다른 AND 조건과 섞이지 않게 한다.
 
 # 해석 규칙
-- 시즌을 말하지 않거나 "올해", "이번 시즌"이면 ${baseSeason} 시즌이다. players를 뺀 모든 표에서 season_year로 거른다.
+- 시즌을 말하지 않거나 "올해", "이번 시즌"이면 ${baseSeason} 시즌이다. players와 player_moves를 뺀 모든 표에서 season_year로 거른다.
 - 팀은 team_code로 거른다. 팀 코드: SS 삼성 라이온즈, KT kt wiz, HT KIA 타이거즈, LG LG 트윈스, OB 두산 베어스, SK SSG 랜더스, LT 롯데 자이언츠, NC NC 다이노스, HH 한화 이글스, WO 키움 히어로즈. 별칭(기아, 쓱, 엘지, 키움, 랜더스 등)도 이 코드로 바꾼다.
 - 비율 기록(타율, 출루율, 장타율, OPS, 득점권 타율, 평균자책점, WHIP, 승률) 순위와 상위 N명은 qualified = true(규정타석·규정이닝을 채운 선수)만 본다. 사용자가 "규정 상관없이", "전체"라고 하면 거르지 않는다.
 - 쌓이는 기록(홈런, 안타, 타점, 도루, 볼넷, 삼진, 승, 세이브, 홀드, 탈삼진)의 순위, 개수, 합계는 qualified로 거르지 않는다.
@@ -40,6 +40,10 @@ export function buildSqlSystemPrompt(
 - 경기 결과를 셀 때는 games에서 status = 'FINISHED'인 경기만 센다. 시리즈를 말하지 않으면 series = 'REGULAR'(정규시즌)이다. 두 팀 맞대결은 홈·원정 두 경우를 OR로 함께 본다. series 조건은 games 표에만 있다.
 - 경기 결과 목록은 game_date 순으로 정렬한다. "마지막 날", "첫날"처럼 하루를 묻으면 game_date = (SELECT max(game_date) ...)로 그날 경기를 모두 돌려준다.
 - players 표의 등번호, 포지션, 생일, 키, 몸무게, 출신 학교는 공개된 선수 정보라 답할 수 있다.
+- 선수가 지금 어느 팀인지는 players에서 읽는다. players의 팀은 최근 트레이드·FA 이적 공시까지 반영한 지금 소속이다.
+- 트레이드, FA 계약, FA 보상선수, 방출, "어디로 갔어", "누구 데려왔어" 같은 선수 이동은 player_moves에서 읽고 announced_on 순으로 정렬한다. 방출은 move_type = '자유계약선수'다.
+- player_moves에는 season_year가 없다. "이번 겨울", "이번 스토브리그", "이번 비시즌"은 announced_on >= '${baseSeason}-10-01'이다.
+- 팀이 "데려온", "영입한" 선수는 to_team_code = 그 팀이고 from_team_code가 다른 팀(from_team_code IS DISTINCT FROM 그 팀)인 행이다. "떠난", "내보낸" 선수는 from_team_code = 그 팀이고 to_team_code가 다른 팀인 행이다. FA 계약에서 from_team_code와 to_team_code가 같으면 잔류, 다르면 이적이다.
 - 선수 이름은 질문에 쓰인 글자를 그대로 옮겨 정확히 같은 이름(=)으로 찾는다. 한자나 영문으로 바꾸지 않는다.
 
 # 예시 (질문 → 답)
@@ -85,7 +89,13 @@ SELECT team_name, win_rate FROM standings WHERE season_year = ${baseSeason} ORDE
 \`\`\`
 ${missingSeason}년 타점왕 누구야?
 NO_RECORD
+한화가 이번 겨울 트레이드로 데려온 선수는?
+\`\`\`sql
+SELECT announced_on, player_name, move_type, from_team_name, to_team_name FROM player_moves WHERE to_team_code = 'HH' AND move_type IN ('트레이드', '트레이드(웨이버)') AND announced_on >= '${baseSeason}-10-01' ORDER BY announced_on LIMIT 10
+\`\`\`
 양현종 월별 평균자책점 알려줘
+OUT_OF_SCOPE
+최형우 FA 계약 금액 얼마야?
 OUT_OF_SCOPE
 
 # 표
@@ -113,9 +123,14 @@ games — 경기(한 행 = 한 경기)
   status ('SCHEDULED','IN_PROGRESS','FINISHED','CANCELLED','POSTPONED'),
   series ('REGULAR' 정규시즌, 'WILDCARD' 와일드카드, 'SEMI_PLAYOFF' 준플레이오프, 'PLAYOFF' 플레이오프, 'KOREAN_SERIES' 한국시리즈),
   series_game_number 시리즈 몇 번째 경기, home_starter_pitcher, away_starter_pitcher(선발 투수, 비어 있는 경기가 많음)
-players — 현재 소속 선수 명단(시즌 구분 없음, 지금 팀 기준)
+players — 현재 소속 선수 명단(시즌 구분 없음, 최근 이적 공시까지 반영한 지금 팀 기준)
   id, team_code, team_name, name, position ('PITCHER','CATCHER','INFIELDER','OUTFIELDER'),
-  back_number 등번호, birth_date 생일, height_cm 키, weight_kg 몸무게, school 출신 학교`;
+  back_number 등번호, birth_date 생일, height_cm 키, weight_kg 몸무게, school 출신 학교
+player_moves — KBO 선수 이동 공시(한 행 = 공시 한 줄)
+  announced_on date 공시일, move_type 종류('트레이드','트레이드(웨이버)','FA 계약','해외 복귀 FA 계약','FA 자격취득','FA 보상선수','2차 드래프트',
+    '자유계약선수'(방출),'웨이버','임의해지','군보류','소속선수 추가 등록','치료·재활명단' 등), player_name, position('투수','포수','내야수','외야수'),
+  team_code, team_name 공시한 팀, from_team_code, from_team_name 이전 팀, to_team_code, to_team_name 새 팀
+    (이전·새 팀은 트레이드·FA 계약·FA 보상선수·2차 드래프트 행에만 있다), note 비고('두산→KT' 등)`;
 }
 
 /** 오류 문장이 너무 길면 모델 입력이 불어나므로 자른다. */
@@ -230,6 +245,19 @@ export const PROMPT_TABLE_COLUMNS: Readonly<Record<string, readonly string[]>> =
       'height_cm',
       'weight_kg',
       'school',
+    ],
+    player_moves: [
+      'announced_on',
+      'move_type',
+      'player_name',
+      'position',
+      'team_code',
+      'team_name',
+      'from_team_code',
+      'from_team_name',
+      'to_team_code',
+      'to_team_name',
+      'note',
     ],
   };
 

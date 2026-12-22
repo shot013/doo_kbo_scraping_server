@@ -9,6 +9,7 @@
 | `questions.json` | 정답 질문 세트 45문항. 쉬움 14, 조건 필요 12, 집계·비교 9, 범위 밖 7, 기록 없음 3 |
 | `questions-holdout.json` | 확인용 새 질문 20문항. 쉬움 6, 조건 필요 5, 집계·비교 5, 범위 밖 2, 기록 없음 2. 지시문을 고칠 때 보지 않고 실력 확인에만 쓴다 |
 | `questions-generated.json` | 틀로 만든 질문 139문항(사용자 질문 없음). 이동 공시 15문항 포함. 파인튜닝 전후 비교용이며, 학습 데이터와 같은 생성기로 만들어 점수가 후할 수 있으니 손으로 쓴 두 세트와 함께 본다 |
+| `questions-blind.json` | v2 학습 데이터를 만들기 전에 손으로 쓴 새 질문 51문항(사용자 질문 없음). 정답 SQL도 학습에서 뺐다. 결과를 보고 학습 데이터를 고쳤다면 새 문항으로 바꾼다 |
 | `src/run.ts` | 시험 실행기. 지시문(`buildSqlSystemPrompt`)과 출력 검사(`extractModelAnswer`)는 서버 코드 `src/modules/ask-record/domain`의 것을 그대로 쓴다 |
 | `src/compare.ts` | 정답 SQL과 모델 SQL의 실행 결과 비교 |
 | `results/` | 실행 결과(`<label>.json` 전체 기록, `<label>.md` 요약표) |
