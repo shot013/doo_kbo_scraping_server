@@ -1,15 +1,16 @@
 # doo_kbo_scraping_server
 
-> **직관** 앱의 API 서버입니다. NestJS 서버 하나에서 앱 API, 관리자 웹 API, KBO 데이터 수집을 모두 처리합니다.
+> **직관** 앱의 API 서버입니다. NestJS 서버 하나에서 앱 API, 관리자 웹 API, KBO 데이터 수집, 그리고 말로 묻는 기록 질문(LLM Text-to-SQL)을 모두 처리합니다.
 
 [앱 저장소](https://github.com/shot013/doo_kbo_app) | [관리자 웹 저장소](https://github.com/shot013/doo_kbo_admin) | [Google Play](https://play.google.com/store/apps/details?id=com.kbo.app) | [상세 구조도](docs/STRUCTURE.md)
 
 | 항목 | 내용 |
 | --- | --- |
 | 스택 | Node.js 20, NestJS 11, TypeORM 1, PostgreSQL 16, Docker Compose, AWS EC2 |
-| API | 59개 (앱용 19, 관리자용 29, 수집·운영용 11) |
-| DB | 테이블 20개, 마이그레이션 24개 (스키마는 마이그레이션으로만 변경) |
-| 테스트 | Jest 테스트 424개 (테스트 파일 49개) |
+| API | 62개 (앱용 22, 관리자용 29, 수집·운영용 11) |
+| LLM | 파인튜닝한 Qwen2.5-Coder 7B(Ollama)가 질문을 SQL로 바꿈, 자체 시험 255문항 정답률 93% |
+| DB | 테이블 21개, 마이그레이션 27개 (스키마는 마이그레이션으로만 변경) |
+| 테스트 | Jest 테스트 624개 (테스트 파일 64개) |
 | 배포 | `main` 머지 시 CI를 거쳐 EC2에 자동 배포 (DB 백업, 마이그레이션, 헬스체크 포함) |
 
 ## Claude Code로 개발하는 방식
@@ -31,7 +32,7 @@ KBO 직관 앱(Flutter 앱, 수집 서버, 관리자 웹)을 혼자 만들면서
 
 ![앱과 관리자 웹, API 서버와 DB, 수집 모듈, GitHub Actions 배포 경로를 그린 전체 구조도](docs/images/architecture.png)
 
-앱(2.0.1 이후 버전)과 관리자 웹은 CloudFront를 거쳐 NestJS 서버에 요청하고, 서버는 DB에 저장해 둔 데이터로 응답합니다. 외부 사이트에 요청을 보내는 것은 수집 모듈뿐이며, 수집은 정해진 시간이나 운영자가 직접 실행할 때만 돕니다. main에 머지하면 GitHub Actions가 저장소마다 배포를 진행합니다. 서버는 EC2에, 관리자 웹은 GitHub Pages에 바로 배포되고, 앱은 Google Play 테스트 트랙에 올라간 뒤 Play Console에서 직접 출시합니다. 모듈 의존 관계와 요청별 흐름은 [docs/STRUCTURE.md](docs/STRUCTURE.md)에 있습니다.
+앱(2.0.1 이후 버전)과 관리자 웹은 CloudFront를 거쳐 NestJS 서버에 요청하고, 서버는 DB에 저장해 둔 데이터로 응답합니다. KBO나 네이버 같은 외부 사이트에 요청을 보내는 것은 수집 모듈뿐이며, 수집은 정해진 시간이나 운영자가 직접 실행할 때만 돕니다. 기록 질문을 SQL로 바꾸는 모델은 EC2가 아니라 맥북의 Ollama에서 돌고, 서버와는 SSH 터널로만 연결됩니다. main에 머지하면 GitHub Actions가 저장소마다 배포를 진행합니다. 서버는 EC2에, 관리자 웹은 GitHub Pages에 바로 배포되고, 앱은 Google Play 테스트 트랙에 올라간 뒤 Play Console에서 직접 출시합니다. 모듈 의존 관계와 요청별 흐름은 [docs/STRUCTURE.md](docs/STRUCTURE.md)에 있습니다.
 
 ## 계층 구조
 
@@ -48,7 +49,7 @@ flowchart LR
 
 - `domain`은 NestJS나 TypeORM을 import하지 않는 순수 TypeScript로 작성했습니다. service는 DI 토큰을 통해 repository 인터페이스에만 의존합니다.
 - 다른 모듈의 데이터가 필요하면 그 모듈이 export한 service를 통해서만 가져옵니다. 여러 모듈을 묶기만 하는 `teams`, `records`, `game-results`, `game-summaries` 모듈에는 `application` 계층만 있습니다.
-- 모듈은 데이터 모듈 12개, 조합 모듈 4개, 관리자와 지표 모듈 5개, 수집 모듈 1개로 모두 22개입니다. 전체 목록은 [docs/STRUCTURE.md](docs/STRUCTURE.md#2-모듈-구성)에 있습니다.
+- 모듈은 데이터 모듈 12개, 조합 모듈 4개, 관리자와 지표 모듈 5개, 수집 모듈 1개, 기록 질문 모듈 1개로 모두 23개입니다. 전체 목록은 [docs/STRUCTURE.md](docs/STRUCTURE.md#2-모듈-구성)에 있습니다.
 
 ## API
 
@@ -65,7 +66,7 @@ API는 전역 prefix 없이 62개입니다. 앱이 쓰는 조회 API와 `POST /a
 ## DB와 마이그레이션
 
 - PostgreSQL 16을 Docker Compose로 띄우고, 운영과 로컬 모두 `postgres:16-alpine` 이미지를 씁니다.
-- `synchronize`는 꺼 두고, 스키마는 `src/database/migrations/`의 마이그레이션 24개로만 바꿨습니다. 마이그레이션마다 되돌릴 수 있게 `down()`도 작성했습니다.
+- `synchronize`는 꺼 두고, 스키마는 `src/database/migrations/`의 마이그레이션 27개로만 바꿨습니다. 마이그레이션마다 되돌릴 수 있게 `down()`도 작성했습니다.
 - 배포할 때는 `pg_dump`로 DB를 먼저 백업하고, 앱을 재기동하기 전에 별도 `migrate` 컨테이너에서 마이그레이션을 실행합니다.
 
 ## 수집과 실패 기록
@@ -85,9 +86,35 @@ API는 전역 prefix 없이 62개입니다. 앱이 쓰는 조회 API와 `POST /a
 - 수집할 때마다 `scrape_source_health` 테이블에 소스 이름, 성공 여부, HTTP 상태, 걸린 시간, 저장 건수, 오류 메시지를 남깁니다.
 - `GET /admin/scrape/status`는 예정된 회차와 실제 실행 기록을 비교해서 소스별로 정상, 멈춤, 연속 실패를 판단합니다. 예정 시각에서 30분이 지나도록 기록이 없으면 멈춤으로 보고, 관리자 웹의 개요와 스크래핑 화면에 이 상태가 나옵니다.
 
+## 기록 질문 (LLM Text-to-SQL)
+
+앱에서 "올해 LG 홈런 상위 3명은?"처럼 물으면, 모델이 질문을 SQL로 바꾸고 서버가 DB에서 찾은 결과를 답과 근거 표로 돌려줍니다. 모델이 기억으로 기록을 지어내지 않도록, 이 모델에는 SQL만 쓰게 하고 근거 표의 값은 항상 DB에서 가져옵니다.
+
+```mermaid
+flowchart LR
+  Q["질문<br/>POST /ask-record"] --> M["SQL 작성<br/>kbo-sql:v2 (Ollama)"]
+  M --> G["검사와 보정<br/>SELECT 한 문장,<br/>규정 조건과 근거 열 채우기"]
+  G --> D[("읽기 전용 계정<br/>2초 제한")]
+  D --> A["답과 근거 표"]
+```
+
+- 모델이 쓴 SQL은 믿지 않는다는 전제로 만들었습니다. SELECT 한 문장인지, 허용한 표 6개만 읽는지 검사한 뒤 읽기 전용 계정의 READ ONLY 트랜잭션에서 2초 제한으로 실행합니다. 검사를 빠져나가도 DB 권한에서 막힙니다.
+- 작은 모델이 자주 틀리는 부분은 서버 코드로 보완합니다. 타율 1위 같은 비율 순위에 규정 타석 조건이 빠지면 넣고, SQL 실행이 실패하면 오류를 보여 주고 한 번 고치게 합니다.
+- 열어 둔 표로 답할 수 없는 질문과 기록이 없는 질문은 답을 만들지 않고 따로 구분해 알려 줍니다.
+- 로컬 모델이 응답하지 않을 때 Claude API로 넘기는 경로도 있으며, API 키를 설정했을 때만 씁니다.
+
+모델은 직접 만든 질문과 SQL 쌍으로 Qwen2.5-Coder 7B를 파인튜닝(QLoRA)한 것입니다. 바꾸기 전후를 같은 시험으로 비교한 뒤 2026년 12월 22일에 운영 모델을 교체했습니다.
+
+| 시험 | 파인튜닝 전 | 파인튜닝 후 (`kbo-sql:v2`) |
+| --- | --- | --- |
+| 전체 255문항 | 190 (75%) | 238 (93%) |
+| 그중 학습 데이터를 만들기 전에 써 둔 새 질문 51문항 | 34 (67%) | 41 (80%) |
+
+나머지 204문항은 이전 버전이 틀린 유형을 보고 학습 데이터를 채웠기 때문에 점수가 후합니다. 처음 보는 질문에 대한 실력은 새 질문 51문항의 80%에 더 가깝다고 보고 있습니다. 파인튜닝 후 값에는 함께 고친 지시문과 서버 보정의 효과도 들어 있습니다. 시험 문항과 채점 방법은 [eval/ask-record](eval/ask-record/README.md)에 있습니다.
+
 ## 테스트와 CI
 
-- Jest 테스트는 424개입니다. 파서는 실제 응답을 저장해 둔 픽스처 24개로 검증합니다.
+- Jest 테스트는 624개입니다. 파서는 실제 응답을 저장해 둔 픽스처 30개로 검증합니다.
 - 검사는 `npm run format:check`, `npm run lint:check`(ESLint `recommendedTypeChecked`, 경고 0개), `npm run test` 순서로 돌립니다.
 - GitHub Actions CI는 `develop`에서 `main`으로 가는 릴리스 PR과 `main` push에서만 돕니다. `develop`으로 가는 기능 PR은 로컬 검증과 저장소의 AI 리뷰어([nest-reviewer](.claude/agents/nest-reviewer.md)) 검토를 거쳐 머지합니다.
 
@@ -132,7 +159,7 @@ cp .env.example .env
 | `ANTHROPIC_API_KEY` | 기록 질문의 Claude 호출 키. 운영은 Admin Setup이 GitHub 시크릿에서 넣는다 | 없음 (없으면 Claude 모델을 건너뜀) |
 | `ASK_RECORD_DB_PASSWORD` | 기록 질문 읽기 전용 계정 `ask_record_reader`의 비밀번호. 운영은 Admin Setup이 만든다 | 없음 (없으면 `POST /ask-record`가 503) |
 | `ASK_RECORD_IP_LIMIT_PER_MINUTE`, `ASK_RECORD_INSTALL_DAILY_LIMIT`, `ASK_RECORD_GLOBAL_DAILY_LIMIT` | 기록 질문 횟수 한도(IP 1분, 설치 하루, 전체 하루). 0이나 빈 값은 제한 없음 | 없음 (제한 없음) |
-| `LOCAL_SQL_MODEL_URL`, `LOCAL_SQL_MODEL_NAME`, `LOCAL_SQL_MODEL_AUTH` | 기록 질문의 로컬 SQL 모델(Ollama) 주소(운영은 맥 SSH 역방향 터널 `http://host.docker.internal:11434`), 모델 이름, 인증 헤더 값(SSH 터널은 비움) | 없음 (없으면 Claude부터) |
+| `LOCAL_SQL_MODEL_URL`, `LOCAL_SQL_MODEL_NAME`, `LOCAL_SQL_MODEL_AUTH` | 기록 질문의 로컬 SQL 모델(Ollama) 주소(운영은 맥 SSH 역방향 터널), 모델 이름, 인증 헤더 값(SSH 터널은 비움) | 없음 (없으면 Claude부터) |
 | `CHROMIUM_PATH` | Chromium/Chrome 실행 파일 경로. 로컬에서 네이버 스포츠 수집(`/scrape/games`의 보정, `/scrape/game-stats`, `/scrape/play-by-play`)을 돌릴 때만 필요 | 없음 (Docker 이미지는 `/usr/bin/chromium`) |
 
 ### 3. 로컬 Postgres 실행 (Docker)
@@ -481,7 +508,7 @@ AskRecordController (IP 1분 한도, 기본 끔)
     → (한도를 켰으면) 질문 기록으로 설치·전체 하루 횟수 확인 → ask_record_questions에 PENDING 행
     → 5분 캐시에 같은 질문이 있으면 그 답
     → 추천 질문과 글자가 같으면(공백 무시) SQL 모델 없이 정해 둔 SQL로 답함(질문 기록 model = suggestion)
-    → SQL 작성 모델을 차례로: 로컬 모델(데스크탑 Ollama, 3초. Claude 키가 없으면 로컬 모델만 15초) → Claude Haiku 5.5(10초) → Claude Sonnet 5.5(15초)
+    → SQL 작성 모델을 차례로: 로컬 모델(맥 Ollama, 3초. Claude 키가 없으면 로컬 모델만 15초) → Claude Haiku 5.5(10초) → Claude Sonnet 5.5(15초)
         응답 없음은 다음 모델로, 잘못된 답(검사 탈락·실행 오류)은 두 번째에서 멈춤. 마지막 모델이면 직전 답과 오류를 보여 주고 한 번 고치게 함(질문 받은 지 12초 안일 때만)
       → sql-guard: SELECT 한 문장, 허용 표 6개(이동 공시 player_moves 포함), 금지어·금지 함수
       → qualified-default: 비율 기록(타율, 평균자책점 등) 상위 N명이나 1위(최고·최저를 하위 질의로 고른 꼴)에 규정 조건이 없으면 qualified = true를 넣음(질문에 "규정 상관없이", "모든 선수"처럼 쓰거나 이닝·타석 기준을 직접 정하면 안 넣음. 1위 꼴은 세이브·홀드·선수 이름 조건이 있어도 안 넣음)
