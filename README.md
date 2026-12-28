@@ -13,6 +13,8 @@
 | 테스트 | Jest 테스트 624개 (테스트 파일 64개) |
 | 배포 | `main` 머지 시 CI를 거쳐 EC2에 자동 배포 (DB 백업, 마이그레이션, 헬스체크 포함) |
 
+앱 사용자 현황과 마케팅은 [앱 README](https://github.com/shot013/doo_kbo_app#사용자-현황과-마케팅)에 있습니다.
+
 ## Claude Code로 개발하는 방식
 
 Claude Code로 개발하면서 규칙, 훅, 스킬, 리뷰용 서브에이전트를 만들어 두었습니다. 세 저장소가 같이 쓰는 규칙은 [doo_kbo_harness_kit](https://github.com/shot013/doo_kbo_harness_kit)에서 관리하고, 이 저장소는 그 복사본(`.claude/rules/kit-rules.md`)에 서버 규칙만 더해 씁니다. 자세한 내용은 [docs/CLAUDE_CODE.md](docs/CLAUDE_CODE.md)에 있습니다.
