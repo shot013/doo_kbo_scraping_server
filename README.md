@@ -116,7 +116,7 @@ flowchart LR
 
 ## 테스트와 CI
 
-- Jest 테스트는 624개입니다. 파서는 실제 응답을 저장해 둔 픽스처 30개로 검증합니다.
+- Jest 테스트는 647개입니다. 파서는 실제 응답을 저장해 둔 픽스처 30개로 검증합니다.
 - 검사는 `npm run format:check`, `npm run lint:check`(ESLint `recommendedTypeChecked`, 경고 0개), `npm run test` 순서로 돌립니다.
 - GitHub Actions CI는 `develop`에서 `main`으로 가는 릴리스 PR과 `main` push에서만 돕니다. `develop`으로 가는 기능 PR은 로컬 검증과 저장소의 AI 리뷰어([nest-reviewer](.claude/agents/nest-reviewer.md)) 검토를 거쳐 머지합니다.
 
