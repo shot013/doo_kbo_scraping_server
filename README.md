@@ -7,10 +7,10 @@
 | 항목 | 내용 |
 | --- | --- |
 | 스택 | Node.js 20, NestJS 11, TypeORM 1, PostgreSQL 16, Docker Compose, AWS EC2 |
-| API | 62개 (앱용 22, 관리자용 29, 수집·운영용 11) |
+| API | 67개 (앱용 22, 관리자용 34, 수집·운영용 11) |
 | LLM | 파인튜닝한 Qwen2.5-Coder 7B(Ollama)가 질문을 SQL로 바꿈, 자체 시험 255문항 정답률 93% |
 | DB | 테이블 22개, 마이그레이션 28개 (스키마는 마이그레이션으로만 변경) |
-| 테스트 | Jest 테스트 624개 (테스트 파일 64개) |
+| 테스트 | Jest 테스트 647개 (테스트 파일 67개) |
 | 배포 | `main` 머지 시 CI를 거쳐 EC2에 자동 배포 (DB 백업, 마이그레이션, 헬스체크 포함) |
 
 앱 사용자 현황과 마케팅은 [앱 README](https://github.com/shot013/doo_kbo_app#사용자-현황과-마케팅)에 있습니다.
@@ -68,7 +68,7 @@ API는 전역 prefix 없이 67개입니다. 앱이 쓰는 조회 API와 `POST /a
 ## DB와 마이그레이션
 
 - PostgreSQL 16을 Docker Compose로 띄우고, 운영과 로컬 모두 `postgres:16-alpine` 이미지를 씁니다.
-- `synchronize`는 꺼 두고, 스키마는 `src/database/migrations/`의 마이그레이션 27개로만 바꿨습니다. 마이그레이션마다 되돌릴 수 있게 `down()`도 작성했습니다.
+- `synchronize`는 꺼 두고, 스키마는 `src/database/migrations/`의 마이그레이션 28개로만 바꿨습니다. 마이그레이션마다 되돌릴 수 있게 `down()`도 작성했습니다.
 - 배포할 때는 `pg_dump`로 DB를 먼저 백업하고, 앱을 재기동하기 전에 별도 `migrate` 컨테이너에서 마이그레이션을 실행합니다.
 
 ## 수집과 실패 기록

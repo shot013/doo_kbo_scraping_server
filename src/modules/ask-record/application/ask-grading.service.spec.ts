@@ -134,6 +134,13 @@ describe('AskGradingService', () => {
     expect(recordQuery.run).not.toHaveBeenCalled();
   });
 
+  it('fails the rerun when the read-only account is not set up', async () => {
+    const { service, recordQuery } = setup();
+    recordQuery.isConfigured.mockReturnValue(false);
+    expect((await service.question(ID)).table).toEqual({ status: 'FAILED' });
+    expect(recordQuery.run).not.toHaveBeenCalled();
+  });
+
   it('gives a failed question its sql without a table', async () => {
     const { service, recordQuery } = setup(
       stored({ status: 'ERROR', gradable: false, answer: null }),
