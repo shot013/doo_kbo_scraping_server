@@ -8,6 +8,7 @@ import type {
 } from '../domain/ask-record';
 import { formatSeasonRange } from '../domain/ask-record';
 import { buildBasis } from '../domain/basis';
+import { SUGGESTION_MODEL } from '../domain/grading';
 import { kstDayWindow } from '../domain/daily-window';
 import { ANSWER_CACHE } from '../domain/ports/answer-cache.port';
 import type { AnswerCache } from '../domain/ports/answer-cache.port';
@@ -47,8 +48,6 @@ export const MAX_BAD_OUTPUTS = 2;
  * 앱의 답 기다림 30초 안에 끝나게 한다.
  */
 export const REPAIR_DEADLINE_MS = 12_000;
-/** 추천 질문을 정해 둔 SQL로 답했을 때 질문 기록의 model 값. */
-export const SUGGESTION_MODEL = 'suggestion';
 
 export type AskOutcome =
   | { kind: 'answer'; body: AskAnswer }

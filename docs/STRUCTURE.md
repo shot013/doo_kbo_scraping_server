@@ -63,7 +63,7 @@ flowchart TB
     HEALTH["scrape-source-health<br/>스크랩 실행 기록"]
     NOTICE["app-notices<br/>진입 차단 공지<br/>앱 조회 + /admin/app-notices"]
     PMOVE["player-movements<br/>전력 보강 현황<br/>KBO 선수 이동 공시 + 앱 조회"]
-    ASK["ask-record<br/>기록 질문 POST /ask-record<br/>질문 기록 표 + 읽기 전용 계정"]
+    ASK["ask-record<br/>기록 질문 POST /ask-record<br/>질문 기록·채점 표 + 읽기 전용 계정"]
   end
 
   subgraph Combine["조합 (테이블 없음)"]
@@ -89,11 +89,11 @@ flowchart TB
   STAND & SEASON & PLAYERS -.->|"현재 시즌"| GAME
   RESULTS --> GAME & STATS
   SUMMARY --> GAME & STATS & EVENTS & LINE
-  AMET --> METRICS & HEALTH & DBM & APPM
+  AMET --> METRICS & HEALTH & DBM & APPM & ASK
   AUTH -.->|"가드"| SCRAPE & HEALTH & AMET & NOTICE
 ```
 
-`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다. `app-metrics`는 앱이 보내는 이벤트를 받는 공개 API 하나만 있고, 조회는 `admin-metrics`가 맡습니다. 예외로 지금 기준 수집 상태 `GET /admin/scrape/status`(멈춤·연속 실패 판단, KAN-94)는 스케줄러와 같은 회차 상수를 써야 해서 `scrape` 모듈에 있고, `scrape-source-health`의 실행 기록과 `game`의 경기·`SeasonService`를 읽습니다. `player-movements`는 KBO 선수 이동 공시를 저장하고 앱에 전력 보강 현황을 내려 주며, "N 시즌 대비" 기간을 한국시리즈 결과로 정하려고 `game`의 경기와 `SeasonService`를 읽습니다(KAN-113). `ask-record`는 다른 모듈의 service를 쓰지 않고, 모델이 쓴 SQL을 읽기 전용 DB 계정으로 직접 실행해 `season-stats`·`standings`·`game`·`players`의 표를 읽습니다(4.9, KAN-164). `app-notices`는 다른 데이터 모듈과 의존이 없고, 앱용 조회 API와 관리자용 관리 API를 한 모듈에 둡니다(관리 API에만 가드). `seasonYear`를 생략한 조회 API와 수집 크론은 `game`의 `SeasonService`로 현재 시즌을 정합니다(경기 일정의 정규시즌 개막일 기준, KAN-80). 점선은 이 의존입니다.
+`example`은 새 모듈을 만들 때 복사하는 템플릿이라 그림에서 뺐습니다. `server-metrics`는 엔드포인트가 없고 모든 요청에 붙는 미들웨어로 동작합니다. `db-metrics`도 엔드포인트가 없고 매시 정각에 DB 통계를 읽는 예약 작업으로 동작합니다. `app-metrics`는 앱이 보내는 이벤트를 받는 공개 API 하나만 있고, 조회는 `admin-metrics`가 맡습니다. 예외로 지금 기준 수집 상태 `GET /admin/scrape/status`(멈춤·연속 실패 판단, KAN-94)는 스케줄러와 같은 회차 상수를 써야 해서 `scrape` 모듈에 있고, `scrape-source-health`의 실행 기록과 `game`의 경기·`SeasonService`를 읽습니다. `player-movements`는 KBO 선수 이동 공시를 저장하고 앱에 전력 보강 현황을 내려 주며, "N 시즌 대비" 기간을 한국시리즈 결과로 정하려고 `game`의 경기와 `SeasonService`를 읽습니다(KAN-113). `ask-record`는 다른 모듈의 service를 쓰지 않고, 모델이 쓴 SQL을 읽기 전용 DB 계정으로 직접 실행해 `season-stats`·`standings`·`game`·`players`의 표를 읽습니다(4.9, KAN-164). 관리자가 질문을 보고 채점하는 `/admin/ask-record/*`는 `admin-metrics`가 받아 `ask-record`의 service를 부릅니다(KAN-187). `app-notices`는 다른 데이터 모듈과 의존이 없고, 앱용 조회 API와 관리자용 관리 API를 한 모듈에 둡니다(관리 API에만 가드). `seasonYear`를 생략한 조회 API와 수집 크론은 `game`의 `SeasonService`로 현재 시즌을 정합니다(경기 일정의 정규시즌 개막일 기준, KAN-80). 점선은 이 의존입니다.
 
 ## 3. 폴더 구조
 
@@ -309,6 +309,17 @@ flowchart LR
 ```
 
 허용 표는 `season_batting_stats`, `season_pitching_stats`, `standings`, `games`, `players`, `player_moves`이고, 질문 기록·지표·공지 표는 읽기 전용 계정에 권한이 없습니다. `players`와 `player_moves`는 `ask_record` 스키마의 뷰입니다. KBO 선수 명단은 트레이드·FA 이적이 공시된 뒤에도 몇 주씩 옛 팀으로 남아서, `players` 뷰는 최근 이적 공시가 있으면 새 팀으로 바꿔 보여 주고, `player_moves` 뷰는 선수 이동 공시에 이전 팀과 새 팀을 붙입니다. 로컬 모델은 사용자 맥(Ollama)에서 돌고, 맥이 운영 서버로 연 SSH 역방향 터널(서버 docker0 주소의 11434 포트)로만 연결되며 DB에는 닿지 않습니다. Anthropic 키가 없으면 Haiku·Sonnet 단계는 건너뜁니다.
+
+관리자는 관리자 웹에서 질문과 답을 보고 맞음·틀림·모르겠음으로 채점합니다(KAN-187). 앱에 보인 표는 저장하지 않으므로, 질문을 열 때 저장된 SQL을 질문 때와 같은 검사와 읽기 전용 계정으로 다시 실행해 보여 줍니다. 채점은 질문 글과 설치 id 없이 다른 표에 두어, 질문이 90일 뒤 지워져도 모델별 오답률이 남습니다.
+
+```mermaid
+flowchart LR
+  W["관리자 웹<br/>앱 > AI 질문"] -->|"/admin/ask-record/*<br/>관리자 로그인"| AC["admin-metrics<br/>컨트롤러"]
+  AC --> GS["ask-record<br/>AskGradingService"]
+  GS -->|"목록 · 개수 · 상세"| Q[("ask_record_questions<br/>90일")]
+  GS -->|"저장된 SQL 다시 실행"| RO2[("읽기 전용 계정<br/>READ ONLY · 2초")]
+  GS -->|"채점 저장 · 모델별 합계"| G[("ask_record_grades<br/>계속 보관")]
+```
 
 ### 4.10 선수 상세
 

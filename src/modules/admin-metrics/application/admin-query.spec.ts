@@ -5,10 +5,12 @@ import {
   parseAdminPage,
   parseAdminRange,
   parseAdminScope,
+  parseAskQuestionFilter,
   parseDbQueryId,
   parseDbSortBy,
   parseInstallEventsQuery,
   parseInstallId,
+  parseQuestionId,
 } from './admin-query';
 
 describe('admin query parsing', () => {
@@ -111,6 +113,22 @@ describe('admin install history parsing', () => {
       BadRequestException,
     );
     expect(() => parseInstallEventsQuery({ before: '1', after: '2' })).toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('takes only a UUID as a question id', () => {
+    const id = '11111111-1111-4111-8111-11111111111A';
+    expect(parseQuestionId('id', id)).toBe(id.toLowerCase());
+    expect(() => parseQuestionId('after', '12')).toThrow(
+      'after must be a UUID',
+    );
+  });
+
+  it('defaults the ask question filter to all', () => {
+    expect(parseAskQuestionFilter(undefined)).toBe('all');
+    expect(parseAskQuestionFilter('ungraded')).toBe('ungraded');
+    expect(() => parseAskQuestionFilter('correct')).toThrow(
       BadRequestException,
     );
   });
