@@ -7,11 +7,13 @@
 | 항목 | 내용 |
 | --- | --- |
 | 스택 | Node.js 20, NestJS 11, TypeORM 1, PostgreSQL 16, Docker Compose, AWS EC2 |
-| API | 62개 (앱용 22, 관리자용 29, 수집·운영용 11) |
+| API | 67개 (앱용 22, 관리자용 34, 수집·운영용 11) |
 | LLM | 파인튜닝한 Qwen2.5-Coder 7B(Ollama)가 질문을 SQL로 바꿈, 자체 시험 255문항 정답률 93% |
-| DB | 테이블 21개, 마이그레이션 27개 (스키마는 마이그레이션으로만 변경) |
-| 테스트 | Jest 테스트 624개 (테스트 파일 64개) |
+| DB | 테이블 22개, 마이그레이션 28개 (스키마는 마이그레이션으로만 변경) |
+| 테스트 | Jest 테스트 647개 (테스트 파일 67개) |
 | 배포 | `main` 머지 시 CI를 거쳐 EC2에 자동 배포 (DB 백업, 마이그레이션, 헬스체크 포함) |
+
+앱 사용자 현황과 마케팅은 [앱 README](https://github.com/shot013/doo_kbo_app#사용자-현황과-마케팅)에 있습니다.
 
 ## Claude Code로 개발하는 방식
 
@@ -53,12 +55,12 @@ flowchart LR
 
 ## API
 
-API는 전역 prefix 없이 62개입니다. 앱이 쓰는 조회 API와 `POST /app-events`, `POST /ask-record`는 인증 없이 열려 있고, `/admin/*`와 `POST /scrape/*`는 관리자 로그인 토큰이나 서버 내부 운영 키가 있어야 합니다.
+API는 전역 prefix 없이 67개입니다. 앱이 쓰는 조회 API와 `POST /app-events`, `POST /ask-record`는 인증 없이 열려 있고, `/admin/*`와 `POST /scrape/*`는 관리자 로그인 토큰이나 서버 내부 운영 키가 있어야 합니다.
 
 | 구분 | 개수 | 대표 엔드포인트 |
 | --- | --- | --- |
 | 앱용 | 22 | `GET /games`, `GET /standings`, `GET /players/:id`, `GET /game-summaries/:gameId`, `GET /player-movements`, `GET /app-notices/active`, `POST /app-events`, `POST /ask-record` |
-| 관리자용 | 29 | `POST /admin/auth/login`, `GET /admin/overview`, `GET /admin/server/endpoints`, `GET /admin/scrape/status`, `GET /admin/db/queries`, `GET /admin/app/screens`, `POST /admin/app-notices` |
+| 관리자용 | 34 | `POST /admin/auth/login`, `GET /admin/overview`, `GET /admin/server/endpoints`, `GET /admin/scrape/status`, `GET /admin/db/queries`, `GET /admin/app/screens`, `POST /admin/app-notices` |
 | 수집·운영용 | 11 | `POST /scrape/games`, `POST /scrape/play-by-play`, `POST /scrape/game-stats/backfill`, `GET /scrape-source-health` |
 
 목록 API는 `{ data, total, page, limit, totalPages }` 형태로 응답합니다. 파라미터와 응답 필드는 아래 [전체 API 목록](#api-목록)에 있습니다.
@@ -66,7 +68,7 @@ API는 전역 prefix 없이 62개입니다. 앱이 쓰는 조회 API와 `POST /a
 ## DB와 마이그레이션
 
 - PostgreSQL 16을 Docker Compose로 띄우고, 운영과 로컬 모두 `postgres:16-alpine` 이미지를 씁니다.
-- `synchronize`는 꺼 두고, 스키마는 `src/database/migrations/`의 마이그레이션 27개로만 바꿨습니다. 마이그레이션마다 되돌릴 수 있게 `down()`도 작성했습니다.
+- `synchronize`는 꺼 두고, 스키마는 `src/database/migrations/`의 마이그레이션 28개로만 바꿨습니다. 마이그레이션마다 되돌릴 수 있게 `down()`도 작성했습니다.
 - 배포할 때는 `pg_dump`로 DB를 먼저 백업하고, 앱을 재기동하기 전에 별도 `migrate` 컨테이너에서 마이그레이션을 실행합니다.
 
 ## 수집과 실패 기록
@@ -114,7 +116,7 @@ flowchart LR
 
 ## 테스트와 CI
 
-- Jest 테스트는 624개입니다. 파서는 실제 응답을 저장해 둔 픽스처 30개로 검증합니다.
+- Jest 테스트는 647개입니다. 파서는 실제 응답을 저장해 둔 픽스처 30개로 검증합니다.
 - 검사는 `npm run format:check`, `npm run lint:check`(ESLint `recommendedTypeChecked`, 경고 0개), `npm run test` 순서로 돌립니다.
 - GitHub Actions CI는 `develop`에서 `main`으로 가는 릴리스 PR과 `main` push에서만 돕니다. `develop`으로 가는 기능 PR은 로컬 검증과 저장소의 AI 리뷰어([nest-reviewer](.claude/agents/nest-reviewer.md)) 검토를 거쳐 머지합니다.
 
@@ -398,7 +400,7 @@ npm run test           # 전체 테스트
 - 횟수 제한: 기본은 제한 없음(2026-12-16 결정, 로컬 모델로 돌리는 동안 질문 데이터를 모음). `.env`로 켤 수 있다: `ASK_RECORD_IP_LIMIT_PER_MINUTE`(IP 1분, 메모리. 0이면 IP를 읽지 않음), `ASK_RECORD_INSTALL_DAILY_LIMIT`·`ASK_RECORD_GLOBAL_DAILY_LIMIT`(설치·전체 하루, 질문 기록으로 셈, 한국 시간 0시 초기화). 기획 값은 5·20·500. 넘으면 429 `{ status: "LIMITED", limit: "IP_MINUTE"|"INSTALL_DAILY"|"GLOBAL_DAILY", retryAfterSeconds }`와 `Retry-After`. 본문 검증(400)이 먼저다
 - 모델 응답 없음, 두 번 잘못된 SQL, DB 시간 초과, 키·읽기 전용 계정 미설정은 503 `{ status: "ERROR" }`
 - 같은 기준 시즌의 같은 질문(공백 정리 후)은 5분 동안 캐시한 답을 준다. 캐시 답도 횟수와 기록에 들어간다
-- 저장: `ask_record_questions`(질문, 상태, SQL, 모델, 시도 횟수, 결과 행 수, 답, 오류, 지연, 비용, 평가)에 90일. 매일 04:50 KST에 90일 지난 기록을 지운다. 명세 초안은 지라 KAN-164 댓글
+- 저장: `ask_record_questions`(질문, 상태, SQL, 모델, 시도 횟수, 결과 행 수, 답, 오류, 지연, 비용, 평가)에 90일. 매일 04:50 KST에 90일 지난 기록을 지운다. 관리자가 매긴 채점은 질문 글 없이 `ask_record_grades`에 따로 남긴다(조회·저장 API는 Admin 절의 `/admin/ask-record/*`). 명세 초안은 지라 KAN-164 댓글
 
 ### Scrape Source Health (`src/modules/scrape-source-health`)
 
@@ -433,6 +435,11 @@ npm run test           # 전체 테스트
 | GET | `/admin/app/installs` | `from`, `to`, `page`, `limit` | 사용자(설치) 목록 `{ data: [{ installId, firstSeenDate, lastUsedAt, lastUsedDate, activeDays, appVersion, platform, osVersion }], total, page, limit, totalPages }`. 줄은 기간·필터 안에 원본 기록이 있는 설치(`total` = `/admin/app/starts`의 `totals.userCount`), 정렬은 `lastUsedAt` 내림차순 |
 | GET | `/admin/app/installs/:installId` | - | 사용자 기록 창 요약 `{ installId, firstSeenDate, lastUsedAt, lastUsedDate, appVersion, platform, osVersion, activeDays, sessionCount, errorCount }`. 기간·필터를 받지 않는다. 기록이 전혀 없는 설치는 404 |
 | GET | `/admin/app/installs/:installId/events` | `before` \| `after` \| `around`(원본 기록 `id`, 하나만), `limit`(기본·최대 100). 기간·필터는 받지 않는다 | `{ installId, items: [{ id, occurredAt, type, name, route, previousRoute, message, params, sessionId, appVersion, platform, osVersion }], hasOlder, hasNewer, anchorId }` (최근 90일, 최신순. 커서 규칙은 아래) |
+| GET | `/admin/ask-record/questions` | `from`, `to`, `filter`(`all`\|`ungraded`\|`wrong`, 기본 `all`), `page`, `limit` | AI 질문 목록 `{ from, to, data: [{ id, askedAt, question, status, suggestion, rating, gradable, grade }], total, page, limit, totalPages, counts: { all, ungraded, wrong } }` (최신순. 값의 뜻은 아래) |
+| GET | `/admin/ask-record/questions/next` | `from`, `to`, `after`(질문 id, 선택) | `{ item }` (목록 한 줄 또는 null). `after`보다 오래된 채점 전 질문, 없으면 가장 최근 것부터. `after` 자신은 뺀다 |
+| GET | `/admin/ask-record/questions/:id` | - | 목록 한 줄 + `{ basis, model, answer, sql, rowCountThen, table }`. `table`은 저장된 SQL을 지금 다시 실행한 `{ status: "OK", columns: [{ label, type }], rows, rowCount, hasMore }`, 실패·2초 초과면 `{ status: "FAILED" }`, 다시 실행하지 않으면 null. 없거나 지워진 질문은 404 |
+| POST | `/admin/ask-record/questions/:id/grade` | body: `grade`(`CORRECT`\|`WRONG`\|`UNSURE`) | 채점 저장, 다시 보내면 바뀐다. 200 `{ id, grade }`. 없는 질문은 404, 채점하지 않는 질문은 409 |
+| GET | `/admin/ask-record/summary` | `from`, `to` | `{ from, to, totals: { questions, typed, suggestions, errors, gradable, correct, wrong, unsure }, models: [{ model, correct, wrong, unsure }] }` (`models`는 기간과 상관없이 채점한 것 전부) |
 | GET | `/admin/db/queries` | `from`, `to`, `sortBy`(`totalMs`\|`calls`\|`avgMs`\|`maxMs`, 기본 `totalMs`), `limit`(기본 20, 최대 100) | `{ from, to, enabled, totals: { queryCount, calls, avgMs, maxMs, totalMs }, items: [{ queryId, query, calls, avgMs, maxMs, totalMs, share }] }` (`sortBy` 내림차순, `totals`는 `limit`과 무관하게 전체) |
 | GET | `/admin/db/timeseries` | `from`, `to`, `interval`, `queryId` | `{ interval, items: [{ time, calls, avgMs, maxMs, totalMs }] }` (`queryId` 생략 시 전체) |
 
@@ -443,6 +450,7 @@ npm run test           # 전체 테스트
 - `/admin/scrape/status`의 `state`는 `MANUAL`(보충 2개) → `IDLE`(박스스코어·문자중계인데 이번 경기일에 대상 경기 — 진행 중/종료 — 가 없음) → `STALLED`(예정 회차 `expectedAt` + 30분이 지났는데 그 뒤 실행 기록 없음) → `FAILING`(마지막 실행 실패, `consecutiveFailures` = 마지막 성공 뒤 실패 수) → `OK`(0건 성공 포함) 순으로 정한다. 예정 회차는 스케줄러와 같은 상수(`scrape-schedule.ts`)로 계산한다: 일정·순위·시즌 기록은 시즌 중 17시~다음날 1시 매시, 비시즌(`inSeason=false`) 매일 17시, 프리뷰 매일 9시, 명단 매일 18시. 박스스코어·문자중계는 대상 경기가 있을 때 저녁 회차이고, 그 경기일 첫 실행 뒤부터(첫 실행 전이면 경기 시작 + 1시간 / + 5시간 뒤 회차부터) 판단한다 (`scrape-status.ts`)
 - `errorRate`는 5xx / 전체, `successRate`는 성공 / 실행. 데이터가 없으면 `null`. `p95Ms`는 응답 시간 구간 히스토그램(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000ms 상한)으로 구한 근삿값
 - `/admin/app/*`은 선택 필터 `appVersion`, `platform`을 받는다(`/admin/app/installs/:installId`와 `/events`는 기간·필터를 받지 않는다). 순위·추이는 1시간 집계에서, 사용자 수(고유 `installId`)는 원본(합계와 `hour` 묶음)이나 한국 날짜별 설치(`day` 묶음, 새 설치 = 처음 본 날, 일평균, 버전·OS 분포)에서 센다. `hour` 묶음의 `newInstallCount`는 0. 시계열은 값이 있는 구간만 내려간다
+- `/admin/ask-record/*`(KAN-187): `status`는 `ANSWERED`\|`OUT_OF_SCOPE`\|`NO_RECORD`\|`ERROR`(처리 중에 멈춘 질문 포함), `rating`은 `GOOD`\|`BAD`\|null, `grade`는 채점 전이면 null이다. 추천 질문(`suggestion`)과 오류는 채점하지 않는다(`gradable: false`). `errors`는 직접 쓴 질문 중 오류다. 오답률은 `wrong / (correct + wrong)`로 화면에서 계산한다. 다시 실행은 저장된 SQL만 질문 때와 같은 검사기·읽기 전용 계정·2초 제한으로 하고, 오류 질문은 SQL만 준다. COUNT·SUM이 0인 결과는 앱처럼 0줄로 센다. `basis`와 `answer`는 답한 질문에만 있고, `rowCountThen`은 기록 없음이면 0이다. 질문이 90일 뒤 지워져도 채점(`ask_record_grades`: 질문 id, 모델, 결과 종류, 채점, 채점한 날)은 남는다. 응답에 설치 id가 없고 `Cache-Control: no-store`로 보내며, 질문 글과 SQL은 로그에 남기지 않는다
 - 사용자(설치) 조회: `installId`는 UUID(대소문자 무관)이고 아니면 400. `firstSeenDate`·`lastUsedDate`는 한국 날짜, 기간과 상관없는 전체 기준이고 날짜별 설치(계속 보관)에서 읽는다. `lastUsedAt`은 원본 전체의 마지막 기록 시각(휴대폰 시계)이라 90일이 지나 원본이 지워졌으면 `null`이다. 목록과 요약의 `lastUsedAt`·`appVersion`·`platform`·`osVersion`(가장 최근 기록 값)은 같은 값이고 필터와 무관하다. `activeDays`는 목록에서 기간 안 원본의 한국 날짜 수, 요약에서 날짜별 설치의 전체 날짜 수. `sessionCount`(실행 수)·`errorCount`는 요청 시각 기준 최근 90일
 - 기록 조회 커서: 없으면 최신 `limit`개. `before`는 그 기록보다 오래된 것, `after`는 그 기록보다 새 것 중 가까운 `limit`개(응답은 늘 최신순). `around`는 그 기록이 최신 `limit`개 안이면 최신 `limit`개, 밖이면 더 새 기록 10개 + 그 기록 + 더 오래된 기록으로 `limit`개를 채운다. `anchorId`는 `around`로 찾은 기록 id이고, 못 찾으면(지워짐, 다른 설치) `null`과 최신 `limit`개. `before`의 기록이 지워졌으면 빈 `items`에 `hasOlder: false`, `after`의 기록이 없으면 400, 커서를 둘 이상 주면 400. `message`는 오류의 `params.message`, 오류가 아니면 `null`
 - DB: `queryId`는 Postgres queryid(부호 있는 bigint)라 문자열, `query`는 `$1` 자리표시자로 정규화된 SQL(최대 10,000자), `share`는 쿼리 totalMs / 전체 totalMs. `enabled`는 운영 DB에 `pg_stat_statements`가 켜져 있는지. 값은 1시간 단위라 진행 중인 시간은 보이지 않고, `maxMs`는 시간 구간의 실제 최댓값. `sortBy`·`queryId` 형식이 틀리면 400

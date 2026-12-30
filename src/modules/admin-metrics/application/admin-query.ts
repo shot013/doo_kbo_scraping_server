@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import type { AskQuestionFilter } from '../../ask-record/application/ask-grading.service';
 import type { DbQuerySortBy } from '../../db-metrics/application/db-metrics.service';
 import {
   METRIC_SCOPES,
@@ -86,6 +87,30 @@ const UUID_PATTERN =
 export function parseInstallId(value: string): string {
   if (UUID_PATTERN.test(value)) return value.toLowerCase();
   throw new BadRequestException('installId must be a UUID');
+}
+
+/** AI 질문 id. */
+export function parseQuestionId(name: string, value: string): string {
+  if (UUID_PATTERN.test(value)) return value.toLowerCase();
+  throw new BadRequestException(`${name} must be a UUID`);
+}
+
+const ASK_QUESTION_FILTERS: readonly AskQuestionFilter[] = [
+  'all',
+  'ungraded',
+  'wrong',
+];
+
+/** AI 질문 목록 거르기. 생략하면 전체. */
+export function parseAskQuestionFilter(
+  value: string | undefined,
+): AskQuestionFilter {
+  if (value === undefined || value === '') return 'all';
+  const filter = ASK_QUESTION_FILTERS.find((f) => f === value);
+  if (filter) return filter;
+  throw new BadRequestException(
+    `filter must be one of: ${ASK_QUESTION_FILTERS.join(', ')}`,
+  );
 }
 
 export const INSTALL_EVENTS_LIMIT = 100;
