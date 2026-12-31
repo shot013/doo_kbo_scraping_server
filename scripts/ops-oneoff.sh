@@ -1,41 +1,20 @@
 #!/usr/bin/env bash
-# KAN-187 배포 확인 (읽기 전용 GET). 공개 로그라 질문 글·SQL·답은 출력하지 않고 건수만 낸다.
-set -u
+# One-off read-only (2026-12-17~ 날짜별 접속·이벤트·API 호출 합계): 합계 숫자만. 설치 id·질문 글은 출력하지 않음. 쓰기 없음.
 main() {
-  cd ~/doo_kbo_scraping_server || exit 1
-  local base=http://localhost:3651/admin/ask-record
-  echo "no login: $(curl -s -o /dev/null -w '%{http_code}' "$base/summary")"
-  ADMIN_KEY=$(grep '^ADMIN_API_KEY=' .env | cut -d= -f2- | tr -d "'") python3 - <<'PY'
-import collections, json, os, urllib.request
-BASE = 'http://localhost:3651/admin/ask-record'
-R = 'from=2026-12-01T00:00:00Z&to=2026-12-31T00:00:00Z'
-def get(path):
-    req = urllib.request.Request(BASE + path, headers={'X-Admin-Key': os.environ['ADMIN_KEY']})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        text = r.read().decode()
-        return json.loads(text), r.headers.get('Cache-Control'), 'install' in text.lower()
-try:
-    s, cc, leak = get('/summary?' + R)
-    print('summary', json.dumps(s['totals']), 'models', len(s['models']), cc, 'install-field', leak)
-    items, page = [], 1
-    while True:
-        d, cc, leak = get(f'/questions?{R}&limit=100&page={page}')
-        items += d['data']
-        if page >= d['totalPages']: break
-        page += 1
-    print('list', len(items), 'total', d['total'], json.dumps(d['counts']), cc, 'install-field', leak)
-    n, _, _ = get('/questions/next?' + R)
-    print('next', 'found' if n['item'] else 'null')
-    tables, diff = collections.Counter(), 0
-    for i in [x for x in items if x['gradable']][:20]:
-        q, _, _ = get('/questions/' + i['id'])
-        t = q['table']
-        tables[f"{q['status']}/{t['status'] if t else 'none'}"] += 1
-        if t and t['status'] == 'OK' and t['rowCount'] != q['rowCountThen']: diff += 1
-    print('detail', dict(tables), 'row count differs', diff)
-except Exception as e:
-    print('failed', type(e).__name__, getattr(e, 'code', ''))
-PY
-  docker compose -f docker-compose.prod.yml logs --since 10m --no-color app | grep -cE ' ERROR ' || true
+  cd ~/doo_kbo_scraping_server
+  docker compose -f docker-compose.prod.yml exec -T -e PGOPTIONS='-c pg_stat_statements.track=none -c default_transaction_read_only=on -c timezone=Asia/Seoul' postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -F "|"' <<'SQL'
+SELECT 'NOW', to_char(now(),'YYYY-MM-DD HH24:MI');
+SELECT 'INSTALL', day, count(*) FROM app_daily_installs WHERE day >= '2026-12-17' GROUP BY 2 ORDER BY 2;
+SELECT 'EVENT', occurred_at::date, event_type, count(*), count(DISTINCT install_id), max(to_char(created_at,'MM-DD HH24:MI')) FROM app_events WHERE occurred_at >= '2026-12-17' GROUP BY 2,3 ORDER BY 2,3;
+SELECT 'EMETRIC', bucket_start::date, event_type, sum(event_count) FROM app_event_metrics WHERE bucket_start >= '2026-12-17' GROUP BY 2,3 ORDER BY 2,3;
+SELECT 'VERSION', occurred_at::date, app_version, count(DISTINCT install_id) FROM app_events WHERE occurred_at >= '2026-12-27' GROUP BY 2,3 ORDER BY 2,3;
+SELECT 'POST', bucket_start::date, method, route, status_code, via, sum(request_count) FROM request_metrics WHERE bucket_start >= '2026-12-17' AND route ~ 'app-events|action-logs' GROUP BY 2,3,4,5,6 ORDER BY 2,3,4,5,6;
+SELECT 'APIDAY', bucket_start::date, via, CASE WHEN route LIKE '/admin%' THEN 'admin' ELSE 'app' END, status_code/100, sum(request_count) FROM request_metrics WHERE bucket_start >= '2026-12-17' GROUP BY 2,3,4,5 ORDER BY 2,3,4,5;
+SELECT 'APIHOUR', to_char(bucket_start,'MM-DD HH24'), via, sum(request_count) FROM request_metrics WHERE bucket_start >= '2026-12-30' AND route NOT LIKE '/admin%' GROUP BY 2,3 ORDER BY 2,3;
+SELECT 'ROUTE', bucket_start::date, method, route, via, sum(request_count) FROM request_metrics WHERE bucket_start >= '2026-12-30' AND route NOT LIKE '/admin%' GROUP BY 2,3,4,5 ORDER BY 2, 6 DESC;
+SQL
+  docker compose -f docker-compose.prod.yml ps --format '{{.Service}} {{.Status}}'
+  echo "err lines 72h by module:"
+  docker compose -f docker-compose.prod.yml logs --since 72h --no-color app | grep -E ' (ERROR|WARN) ' | grep -oE '(ERROR|WARN) .*\[[A-Za-z]+\]' | sort | uniq -c
 }
 main </dev/null
